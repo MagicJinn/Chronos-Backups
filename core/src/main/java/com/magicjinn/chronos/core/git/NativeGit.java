@@ -163,7 +163,13 @@ public final class NativeGit {
     // This means something, I'm sure.
     /** Attach HEAD to main at the current tip without rewriting worktree files. */
     private static void ensureOnMain(Path worktree) throws IOException {
-        String branch = runCapture(worktree, "rev-parse", "--abbrev-ref", "HEAD");
+        String branch;
+        try {
+            branch = runCapture(worktree, "rev-parse", "--abbrev-ref", "HEAD");
+        } catch (IOException e) {
+            // Fresh repo after `git init -b main`: HEAD is unborn until the first commit.
+            return;
+        }
         if (branch != null && GitBackupRepository.BRANCH.equals(branch.trim()))
             return;
 

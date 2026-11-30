@@ -50,6 +50,15 @@ tasks.withType<JavaCompile>().configureEach {
     options.release.set((findProperty("chronos.core.java.release") as String?)?.toIntOrNull() ?: 8)
 }
 
+val rustPrunerTestResources =
+    rootProject.layout.buildDirectory.dir("generated/rust-pruner-resources")
+
+tasks.named<ProcessResources>("processTestResources") {
+    dependsOn(rootProject.tasks.named("stageRustPrunerNative"))
+    from(rustPrunerTestResources)
+}
+
 tasks.test {
     useJUnitPlatform()
+    dependsOn(rootProject.tasks.named("stageRustPrunerNative"))
 }
