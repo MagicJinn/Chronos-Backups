@@ -3,29 +3,29 @@ package com.magicjinn.chronos.tooling.TestServers;
 /**
  * ANSI-colored console output for Docker test runs. Respects {@code NO_COLOR}.
  */
-final class TestServersConsole {
+public final class TestServersConsole {
     private static final boolean ANSI = System.getenv("NO_COLOR") == null && useAnsi();
 
     private TestServersConsole() {
     }
 
-    static void success(String message) {
+    public static void success(String message) {
         println(color(message, "32"));
     }
 
-    static void failure(String message) {
+    public static void failure(String message) {
         println(color(message, "31"), true);
     }
 
-    static void warn(String message) {
+    public static void warn(String message) {
         println(color(message, "33"), true);
     }
 
-    static void info(String message) {
+    public static void info(String message) {
         System.out.println(message);
     }
 
-    static void retry(String message) {
+    public static void retry(String message) {
         println(color(message, "90"));
     }
 

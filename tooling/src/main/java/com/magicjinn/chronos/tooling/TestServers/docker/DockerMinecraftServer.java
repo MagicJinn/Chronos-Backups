@@ -229,6 +229,15 @@ public class DockerMinecraftServer {
         return dockerContainerName();
     }
 
+    /** Whether the named container is still running. */
+    public boolean isContainerRunning() {
+        try {
+            return isContainerRunning(containerName());
+        } catch (IOException | InterruptedException e) {
+            return false;
+        }
+    }
+
     /**
      * Sends a command to the server console via itzg's {@code mc-send-to-console}.
      * Requires {@code CREATE_CONSOLE_IN_PIPE=TRUE} on the container.

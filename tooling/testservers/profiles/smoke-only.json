@@ -1,0 +1,11 @@
+{
+  "id": "smoke-only",
+  "title": "Legacy zip speedtest only",
+  "bootsPerTarget": 1,
+  "onTestSetFailure": "abort",
+  "longShutdownMarkerGroups": ["longShutdown"],
+  "testSets": [
+    { "id": "smoke-zip", "entry": "cold" }
+  ],
+  "stopServerAfterProfile": true
+}

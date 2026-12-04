@@ -4,7 +4,10 @@ import com.magicjinn.chronos.tooling.CompileGroupLoaders;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import com.magicjinn.chronos.tooling.TestServers.docker.DockerMinecraftServer;
-import com.magicjinn.chronos.tooling.TestServers.rcon.RconClient;
+import com.magicjinn.chronos.tooling.TestServers.profile.MarkersCatalog;
+import com.magicjinn.chronos.tooling.TestServers.profile.ProfileRunner;
+import com.magicjinn.chronos.tooling.TestServers.profile.TestServersDefinitions;
+import com.magicjinn.chronos.tooling.TestServers.profile.TestServersDefinitions.RunProfile;
 
 import java.io.IOException;
 import java.lang.reflect.Type;
@@ -21,25 +24,13 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipFile;
 
 public final class TestServers {
-    /**
-     * Pause after ready markers so RCON accepts plugin commands and fresh Docker
-     * worlds finish their first save before speedtest starts.
-     */
-    private static final long RCON_SEND_DELAY_MS = 2_000;
-    private static final int RCON_SEND_MAX_ATTEMPTS = 5;
-    private static final long RCON_SEND_RETRY_MS = 3_000;
-
     private static final Gson GSON = new Gson();
     public static final Path ROOT = locateRepoRoot();
     /** The path to the chronos-compile-groups file from the repository root. */
     private static final Path GROUPS_FILE = ROOT.resolve("gradle/chronos-compile-groups.json");
-    /** The path to the test-servers-config file from the repository root. */
-    private static final Path CONFIG_FILE = ROOT
-            .resolve("tooling/src/main/java/com/magicjinn/chronos/tooling/TestServers/test-servers-config.json");
 
     private TestServers() {
     }
@@ -585,7 +576,9 @@ public final class TestServers {
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> groups = (List<Map<String, Object>>) readObject(GROUPS_FILE).get("groups");
-        Map<String, Object> config = readObject(CONFIG_FILE);
+        RunProfile profile = TestServersDefinitions.loadProfile(cli.profile);
+        MarkersCatalog markers = MarkersCatalog.loadDefault();
+        System.out.println("Run profile: " + profile.id + " (" + profile.title + ")");
         if (!cli.only.isEmpty()) {
             System.out.println("Filtering to target(s): " + cli.only);
         } else if (cli.filters.isEmpty()) {
@@ -597,38 +590,17 @@ public final class TestServers {
         TreeSet<DockerMinecraftServer> servers = getServers(groups, cli.only, cli.filters);
         System.out.println("Found " + servers.size() + " servers to test.");
 
-        List<String> readyMarkers = strList(config.get("readyMarkers"));
-        String testCommand = str(config.get("testCommand"));
-        List<String> failureMarkers = strList(config.get("failureMarkers"));
-        List<String> serverSetupFailureMarkers = strList(config.get("serverSetupFailureMarkers"));
-        List<String> successMarkers = strList(config.get("successMarkers"));
-        List<String> worryMarkers = strList(config.get("worryMarkers"));
-        List<String> longShutdownMarkers = resolveLongShutdownMarkers(config);
-
         List<String> failures = new ArrayList<>();
         List<String> worries = new ArrayList<>();
         Set<Integer> usedPorts = new HashSet<>();
 
         int index = 0;
         for (DockerMinecraftServer server : servers) {
-            // Log the index of the server being tested
             System.out.println("Testing server " + (++index) + " of " + servers.size());
-            List<String> serverWorries = new ArrayList<>();
-            String failure = runDockerServerTest(
-                    server,
-                    usedPorts,
-                    readyMarkers,
-                    testCommand,
-                    failureMarkers,
-                    serverSetupFailureMarkers,
-                    successMarkers,
-                    worryMarkers,
-                    serverWorries,
-                    longShutdownMarkers,
-                    false);
-            if (failure != null) {
+            ProfileRunner.ProfileResult result = runProfileAttempt(profile, server, usedPorts, markers, false);
+            if (!result.passed()) {
                 TestServersConsole.retry(
-                        "First attempt failed for " + server + ": " + failure + " . Retrying once...");
+                        "First attempt failed for " + server + ": " + result.failureReason() + " . Retrying once...");
                 try {
                     server.removeDockerContainer();
                 } catch (IOException e) {
@@ -636,27 +608,15 @@ public final class TestServers {
                             "Failed to remove container before retry for " + server.containerName() + ": "
                                     + e.getMessage());
                 }
-                serverWorries.clear();
-                failure = runDockerServerTest(
-                        server,
-                        usedPorts,
-                        readyMarkers,
-                        testCommand,
-                        failureMarkers,
-                        serverSetupFailureMarkers,
-                        successMarkers,
-                        worryMarkers,
-                        serverWorries,
-                        longShutdownMarkers,
-                        true);
+                result = runProfileAttempt(profile, server, usedPorts, markers, true);
             }
-            if (failure != null) {
-                failures.add(server + " (" + failure + ")");
-                TestServersConsole.failure("FAILED " + server + " (" + failure + ")");
+            if (!result.passed()) {
+                failures.add(server + " (" + result.failureReason() + ")");
+                TestServersConsole.failure("FAILED " + server + " (" + result.failureReason() + ")");
             } else {
                 TestServersConsole.success("PASSED " + server);
             }
-            for (String worryLine : serverWorries) {
+            for (String worryLine : result.worries()) {
                 worries.add(server + ": " + worryLine);
             }
         }
@@ -679,193 +639,20 @@ public final class TestServers {
         TestServersConsole.success("All " + servers.size() + " docker server tests PASSED.");
     }
 
-    /**
-     * Runs one Docker test attempt. Returns a failure reason, or {@code null} on
-     * success.
-     */
-    private static String runDockerServerTest(
+    private static ProfileRunner.ProfileResult runProfileAttempt(
+            RunProfile profile,
             DockerMinecraftServer server,
             Set<Integer> usedPorts,
-            List<String> readyMarkers,
-            String testCommand,
-            List<String> failureMarkers,
-            List<String> serverSetupFailureMarkers,
-            List<String> successMarkers,
-            List<String> worryMarkers,
-            List<String> worryHitsOut,
-            List<String> longShutdownMarkers,
-            boolean finalAttempt)
-            throws IOException {
-        startDockerContainer(server, usedPorts);
-        TestServersConsole.info("Testing " + server);
-        boolean[] readySeen = new boolean[readyMarkers.size()];
-        Set<String> worrySeen = new HashSet<>();
-        worryHitsOut.clear();
-        AtomicBoolean rconSent = new AtomicBoolean(false);
-        AtomicBoolean stopSent = new AtomicBoolean(false);
-        AtomicBoolean successSeen = new AtomicBoolean(false);
-        AtomicBoolean failureSeen = new AtomicBoolean(false);
-        AtomicBoolean serverSetupFailureSeen = new AtomicBoolean(false);
-        server.followLogsUntilExit(longShutdownMarkers, logLine -> {
-            for (int i = 0; i < readyMarkers.size(); i++) {
-                if (!readySeen[i] && containsIgnoreCase(logLine, readyMarkers.get(i))) {
-                    readySeen[i] = true;
-                    TestServersConsole.info("Ready marker hit: " + readyMarkers.get(i));
-                }
-            }
-            if (allReadyMarkersSeen(readySeen) && rconSent.compareAndSet(false, true)) {
-                TestServersConsole.info(
-                        "All ready markers seen. Sending via console (or RCON as fallback): " + testCommand);
-                Thread rconThread = new Thread(() -> sendTestCommand(server, testCommand, finalAttempt),
-                        "test-cmd-" + server.containerName());
-                rconThread.setDaemon(true);
-                rconThread.start();
-            }
-            for (String marker : failureMarkers) {
-                if (containsIgnoreCase(logLine, marker)) {
-                    failureSeen.set(true);
-                    logAttemptIssue(finalAttempt, "Failure marker hit: " + marker);
-                    RconClient.stopServer(server);
-                }
-            }
-            for (String marker : serverSetupFailureMarkers) {
-                if (containsIgnoreCase(logLine, marker)) {
-                    serverSetupFailureSeen.set(true);
-                    logAttemptIssue(finalAttempt, "Server setup failure marker hit: " + marker);
-                    RconClient.stopServer(server);
-                }
-            }
-            for (String marker : successMarkers) {
-                if (containsIgnoreCase(logLine, marker) && stopSent.compareAndSet(false, true)) {
-                    successSeen.set(true);
-                    TestServersConsole.success("SUCCESS marker hit: " + marker);
-                    RconClient.stopServer(server);
-                }
-            }
-            for (String marker : worryMarkers) {
-                if (containsIgnoreCase(logLine, marker) && worrySeen.add(marker)) {
-                    String line = logLine.trim();
-                    TestServersConsole.warn(line);
-                    worryHitsOut.add(line);
-                }
-            }
-        });
-        if (serverSetupFailureSeen.get()) {
-            return "server setup failed";
-        }
-        if (failureSeen.get()) {
-            return "failure marker in logs";
-        }
-        if (!successSeen.get()) {
-            return "no success marker before container exit";
-        }
-        return null;
-    }
-
-    private static void sendTestCommand(DockerMinecraftServer server, String testCommand, boolean finalAttempt) {
+            MarkersCatalog markers,
+            boolean finalAttempt) {
         try {
-            Thread.sleep(RCON_SEND_DELAY_MS);
-            for (int attempt = 1; attempt <= RCON_SEND_MAX_ATTEMPTS; attempt++) {
-                try {
-                    RconClient.TestCommandResult result = RconClient.sendTestCommand(server, testCommand);
-                    if (attempt > 1) {
-                        TestServersConsole.info(result.delivery() + " delivered on attempt " + attempt);
-                    } else if (!"console".equals(result.delivery())) {
-                        TestServersConsole.info("Delivered via " + result.delivery());
-                    }
-                    if (!result.response().isBlank()) {
-                        TestServersConsole.info(result.delivery() + " response: " + result.response().trim());
-                    }
-                    return;
-                } catch (IOException e) {
-                    if (RconClient.isBenignShutdownIoMessage(e.getMessage())) {
-                        return;
-                    }
-                    if (attempt < RCON_SEND_MAX_ATTEMPTS) {
-                        logAttemptIssue(finalAttempt,
-                                "Command attempt " + attempt + " failed for " + server.containerName() + ": "
-                                        + e.getMessage());
-                        Thread.sleep(RCON_SEND_RETRY_MS);
-                    } else {
-                        TestServersConsole.warn("Failed to send test command to " + server.containerName()
-                                + " after " + RCON_SEND_MAX_ATTEMPTS + " attempts: " + e.getMessage());
-                    }
-                }
+            TestServersConsole.info("Testing " + server);
+            return ProfileRunner.runProfile(profile, server, usedPorts, markers, finalAttempt);
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
             }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    private static void logAttemptIssue(boolean finalAttempt, String message) {
-        if (finalAttempt) {
-            TestServersConsole.failure("FAILURE: " + message);
-        } else {
-            TestServersConsole.retry(message);
-        }
-    }
-
-    private static void startDockerContainer(DockerMinecraftServer server, Set<Integer> usedPorts) throws IOException {
-        assignServerPorts(server, usedPorts);
-        try {
-            server.createDockerContainer();
-        } catch (IOException firstFailure) {
-            if (!isDockerPortBindFailure(firstFailure)) {
-                throw firstFailure;
-            }
-            TestServersConsole.retry(
-                    "Docker port bind failed for " + server.containerName() + "; retrying with new ports...");
-            server.releasePorts(usedPorts);
-            assignServerPorts(server, usedPorts);
-            try {
-                server.createDockerContainer();
-            } catch (IOException secondFailure) {
-                if (!isDockerPortBindFailure(secondFailure)) {
-                    throw secondFailure;
-                }
-                TestServersConsole.retry("Port bind failed again for " + server.containerName()
-                        + "; removing stale chronos containers and retrying once more...");
-                server.releasePorts(usedPorts);
-                removeStaleChronosContainers();
-                assignServerPorts(server, usedPorts);
-                server.createDockerContainer();
-            }
-        }
-    }
-
-    private static void assignServerPorts(DockerMinecraftServer server, Set<Integer> usedPorts) throws IOException {
-        server.assignPorts(usedPorts);
-        TestServersConsole.info("Ports assigned for " + server.containerName()
-                + " (game port: " + server.getGamePort() + ", RCON port: " + server.getRconPort() + ')');
-    }
-
-    private static boolean isDockerPortBindFailure(IOException e) {
-        String message = e.getMessage();
-        return message != null && message.contains("(exit 125)");
-    }
-
-    private static void removeStaleChronosContainers() throws IOException {
-        try {
-            Process list = new ProcessBuilder("docker", "ps", "-aq", "--filter", "name=chronos-")
-                    .redirectErrorStream(true)
-                    .start();
-            String output = new String(list.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
-                    .trim();
-            if (list.waitFor() != 0 || output.isBlank()) {
-                return;
-            }
-            for (String id : output.split("\\R")) {
-                if (id.isBlank()) {
-                    continue;
-                }
-                Process rm = new ProcessBuilder("docker", "rm", "-f", id)
-                        .redirectErrorStream(true)
-                        .start();
-                rm.waitFor();
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("Interrupted while removing stale chronos containers", e);
+            return ProfileRunner.ProfileResult.fail(e.getMessage(), List.of(), 0);
         }
     }
 
@@ -901,32 +688,8 @@ public final class TestServers {
         return value == null ? List.of() : (List<String>) value;
     }
 
-    private static List<String> resolveLongShutdownMarkers(Map<String, Object> config) {
-        List<String> markers = strList(config.get("longShutdownMarkers"));
-        if (!markers.isEmpty()) {
-            return markers;
-        }
-        String legacy = str(config.get("longShutdownMarker"));
-        if (legacy.isBlank()) {
-            return List.of();
-        }
-        return List.of(legacy);
-    }
-
     private static String str(Object value) {
         return value == null ? "" : String.valueOf(value);
-    }
-
-    private static boolean containsIgnoreCase(String haystack, String needle) {
-        return haystack.toLowerCase(Locale.ROOT).contains(needle.toLowerCase(Locale.ROOT));
-    }
-
-    private static boolean allReadyMarkersSeen(boolean[] readySeen) {
-        for (boolean seen : readySeen) {
-            if (!seen)
-                return false;
-        }
-        return true;
     }
 
     static String normalizeTargetKey(String target) {
@@ -942,10 +705,12 @@ public final class TestServers {
 
     private static void printUsage() {
         System.out.println("""
-                Usage: TestServers [--only <target>]... [--filter <pattern>]...
+                Usage: TestServers [--profile <id>] [--only <target>]... [--filter <pattern>]...
 
-                Runs Docker integration tests for Chronos loader/version pairs.
+                Runs Docker integration tests for Chronos loader/version pairs using run profiles
+                (chained test sets per target, one cold boot per profile).
 
+                  --profile <id>      Run profile from tooling/testservers/profiles/ (default: default).
                   --only <target>     Run only the given target (repeatable). Targets use the form
                                       loader-version with dots or underscores, e.g. fabric-1.14.4
                                       or forge-1_14_4.
@@ -957,11 +722,13 @@ public final class TestServers {
     }
 
     private static final class CliArgs {
+        final String profile;
         final Set<String> only;
         final List<String> filters;
         final boolean help;
 
-        private CliArgs(Set<String> only, List<String> filters, boolean help) {
+        private CliArgs(String profile, Set<String> only, List<String> filters, boolean help) {
+            this.profile = profile;
             this.only = only;
             this.filters = filters;
             this.help = help;
@@ -970,19 +737,22 @@ public final class TestServers {
         static CliArgs parse(String[] args) {
             Set<String> only = new HashSet<>();
             List<String> filters = new ArrayList<>();
+            String profile = "default";
             boolean help = false;
             for (int i = 0; i < args.length; i++) {
                 if ("--only".equals(args[i]) && i + 1 < args.length) {
                     only.add(args[++i]);
                 } else if ("--filter".equals(args[i]) && i + 1 < args.length) {
                     filters.add(args[++i]);
+                } else if ("--profile".equals(args[i]) && i + 1 < args.length) {
+                    profile = args[++i];
                 } else if ("--help".equals(args[i]) || "-h".equals(args[i])) {
                     help = true;
                 } else {
                     throw new IllegalArgumentException("Unknown argument: " + args[i] + " (try --help)");
                 }
             }
-            return new CliArgs(only, filters, help);
+            return new CliArgs(profile, only, filters, help);
         }
     }
 }
