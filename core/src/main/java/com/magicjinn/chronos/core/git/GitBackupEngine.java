@@ -28,8 +28,11 @@ public final class GitBackupEngine {
      * Local incremental backup only (hash, copy, prune, commit).
      * {@code maxStoredBackups} is not applied in git mode. Remote push is
      * intentionally separate so backup duration excludes network time.
+     *
+     * @return {@code true} if a new commit/tag was created, {@code false} if
+     *         unchanged since the last snapshot and the run was skipped
      */
-    public static void runIncrementalBackup(
+    public static boolean runIncrementalBackup(
             BackupRuntimeContext context,
             Path layoutRoot,
             List<Path> saveContainers,
@@ -39,19 +42,22 @@ public final class GitBackupEngine {
         GitBackupRepository repo = new GitBackupRepository(worktree);
         repo.ensureInitialized();
 
-        String policyHash = SourceManifest.computePrunePolicyHash(
-                Config.getPruneChunksEnabled(),
-                Config.getPruneTimeRequirementSeconds(),
-                Config.getCopyBlacklist());
+        String policyHash = SourceManifest.hashConfigFile(Config.configPath());
         SourceManifest previous = SourceManifest.load(SourceManifest.manifestPath(worktree));
+        // Any chronos.toml byte change invalidates fingerprints.
         boolean forceAll = !previous.policyMatches(policyHash);
+        if (forceAll) {
+            context.logInfo(
+                    "Chronos backups: config changed since last git snapshot, "
+                            + "rescanning and recopying all sources.");
+        }
 
         List<Path> sources = saveContainersToCopy(layoutRoot, saveContainers);
+        List<SourceWork> planned = new ArrayList<SourceWork>(sources.size());
         Map<String, SourceManifest.FileEntry> mergedFiles =
                 new LinkedHashMap<String, SourceManifest.FileEntry>();
-        List<String> allChangedWorktreeRel = new ArrayList<String>();
-        List<String> allDeletedWorktreeRel = new ArrayList<String>();
-        int copied = 0;
+        int changedCount = 0;
+        int deletedCount = 0;
 
         Path scanTmp = Files.createTempFile("chronos-git-scan-", ".json");
         try {
@@ -75,61 +81,94 @@ public final class GitBackupEngine {
                         Config.getPruneMaxWorkerThreads());
                 SourceScanResult scan = SourceScanResult.load(scanTmp);
 
-                List<String> changedRel = scan.changed;
+                changedCount += scan.changed.size();
+                deletedCount += scan.deleted.size();
+                for (Map.Entry<String, SourceManifest.FileEntry> e : scan.files.entrySet()) {
+                    mergedFiles.put(joinPrefix(prefix, e.getKey()), e.getValue());
+                }
+                planned.add(new SourceWork(sourceRoot, dest, prefix, scan));
+            }
+
+            // No source/output delta and we already have a tagged restore point. Skip.
+            // forceAll never skips (policy may change pruned bytes even when hashes match).
+            // No prior tag never skips (e.g. first backup, or copy succeeded but commit
+            // failed).
+            if (!forceAll
+                    && changedCount == 0
+                    && deletedCount == 0
+                    && !repo.listBackupTagsNewestFirst().isEmpty()) {
+                context.logInfo(
+                        "Chronos backups: git backup skipped, no file changes since last snapshot.");
+                return false;
+            }
+
+            int copied = 0;
+            for (SourceWork work : planned) {
+                List<String> changedRel = work.scan.changed;
                 if (!changedRel.isEmpty()) {
                     int[] outCopied = new int[1];
                     RustPrunerBridge.copySelectedFiles(
-                            sourceRoot,
-                            dest,
+                            work.sourceRoot,
+                            work.dest,
                             changedRel,
                             Config.getPruneMaxWorkerThreads(),
                             outCopied);
                     copied += outCopied[0];
                 }
 
-                for (String rel : changedRel) {
-                    allChangedWorktreeRel.add(joinPrefix(prefix, rel));
-                }
-                for (String rel : scan.deleted) {
-                    String workRel = joinPrefix(prefix, rel);
-                    allDeletedWorktreeRel.add(workRel);
+                for (String rel : work.scan.deleted) {
+                    String workRel = joinPrefix(work.prefix, rel);
                     Path victim = worktree.resolve(workRel.replace('/', java.io.File.separatorChar));
                     Files.deleteIfExists(victim);
-                }
-                for (Map.Entry<String, SourceManifest.FileEntry> e : scan.files.entrySet()) {
-                    mergedFiles.put(joinPrefix(prefix, e.getKey()), e.getValue());
                 }
 
                 boolean needsPrune = Config.getPruneChunksEnabled()
                         && (forceAll || anyRegionChanged(changedRel));
                 if (needsPrune) {
                     context.logInfo(
-                            "Chronos backups: pruning changed regions in " + dest.getFileName() + "...");
+                            "Chronos backups: pruning changed regions in "
+                                    + work.dest.getFileName()
+                                    + "...");
                     RustPrunerBridge.pruneWorld(
-                            dest,
+                            work.dest,
                             Config.getPruneTimeRequirementSeconds(),
                             Config.getPruneMaxWorkerThreads());
                 }
             }
+
+            SourceManifest next = SourceManifest.empty(policyHash);
+            next.files.putAll(mergedFiles);
+            next.save(SourceManifest.manifestPath(worktree));
+            writeBackupMeta(worktree, backupId, policyHash, repo.usingNativeGit());
+
+            context.logInfo(
+                    "Chronos backups: git incremental copy updated "
+                            + copied
+                            + " file(s), removed "
+                            + deletedCount
+                            + ", unchanged skipped.");
+
+            String sha = repo.commitSnapshot(backupId, "Chronos backup " + backupId);
+            context.logInfo("Chronos backups: git commit " + sha + " ("
+                    + (repo.usingNativeGit() ? "native git" : "gitoxide") + ")");
+            return true;
         } finally {
             Files.deleteIfExists(scanTmp);
         }
+    }
 
-        SourceManifest next = SourceManifest.empty(policyHash);
-        next.files.putAll(mergedFiles);
-        next.save(SourceManifest.manifestPath(worktree));
-        writeBackupMeta(worktree, backupId, policyHash, repo.usingNativeGit());
+    private static final class SourceWork {
+        final Path sourceRoot;
+        final Path dest;
+        final String prefix;
+        final SourceScanResult scan;
 
-        context.logInfo(
-                "Chronos backups: git incremental copy updated "
-                        + copied
-                        + " file(s), removed "
-                        + allDeletedWorktreeRel.size()
-                        + ", unchanged skipped.");
-
-        String sha = repo.commitSnapshot(backupId, "Chronos backup " + backupId);
-        context.logInfo("Chronos backups: git commit " + sha + " ("
-                + (repo.usingNativeGit() ? "native git" : "gitoxide") + ")");
+        SourceWork(Path sourceRoot, Path dest, String prefix, SourceScanResult scan) {
+            this.sourceRoot = sourceRoot;
+            this.dest = dest;
+            this.prefix = prefix;
+            this.scan = scan;
+        }
     }
 
     // This method is currently not used anywhere. Backing up to Google Drive is

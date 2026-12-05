@@ -2,12 +2,12 @@ package com.magicjinn.chronos.core.git;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.Collections;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -17,17 +17,25 @@ final class SourceManifestTest {
     Path temp;
 
     @Test
-    void prunePolicyHashStableForSameInputs() {
-        String a = SourceManifest.computePrunePolicyHash(true, 120, Arrays.asList("voxy", "dynmap"));
-        String b = SourceManifest.computePrunePolicyHash(true, 120, Arrays.asList("dynmap", "voxy"));
-        assertEquals(a, b);
+    void hashConfigFileStableForSameBytes() throws Exception {
+        Path file = temp.resolve("chronos.toml");
+        Files.write(file, "pruneChunks = true\n".getBytes(StandardCharsets.UTF_8));
+        assertEquals(SourceManifest.hashConfigFile(file), SourceManifest.hashConfigFile(file));
     }
 
     @Test
-    void prunePolicyHashChangesWhenPruneSecondsChange() {
-        String a = SourceManifest.computePrunePolicyHash(true, 120, Collections.<String>emptyList());
-        String b = SourceManifest.computePrunePolicyHash(true, 60, Collections.<String>emptyList());
-        assertFalse(a.equals(b));
+    void hashConfigFileChangesWhenFileChanges() throws Exception {
+        Path file = temp.resolve("chronos.toml");
+        Files.write(file, "pruneChunks = true\n".getBytes(StandardCharsets.UTF_8));
+        String before = SourceManifest.hashConfigFile(file);
+        Files.write(file, "pruneChunks = false\n".getBytes(StandardCharsets.UTF_8));
+        assertNotEquals(before, SourceManifest.hashConfigFile(file));
+        assertFalse(new SourceManifest().policyMatches(before));
+    }
+
+    @Test
+    void hashConfigFileMissingIsEmpty() {
+        assertEquals("", SourceManifest.hashConfigFile(temp.resolve("missing.toml")));
     }
 
     @Test

@@ -706,12 +706,13 @@ public final class Backupper {
                                         ? " (native git)"
                                         : " (bundled gitoxide)")
                                 + "...");
-                GitBackupEngine.runIncrementalBackup(
+                boolean committed = GitBackupEngine.runIncrementalBackup(
                         run.context,
                         layoutRootAbs,
                         run.saveContainers,
                         run.folderOutputPath,
                         run.backupId);
+                run.gitBackupSkippedUnchanged = !committed;
                 // Duration / completion exclude remote push (kicked off after announce, like
                 // Drive sync).
                 run.durationEndNanos = System.nanoTime();
@@ -872,21 +873,30 @@ public final class Backupper {
 
             if (backupFinishedSuccessfully) {
                 final String duration = formatBackupDuration(run);
-                if (run.compressionMethod == CompressionMethod.ZIP) {
-                    run.context.logInfo("Chronos backup completed in " + duration + ": " + run.zipOutputPath);
-                } else if (run.compressionMethod == CompressionMethod.GIT) {
+                if (run.gitBackupSkippedUnchanged) {
                     run.context.logInfo(
-                            "Chronos git backup completed in " + duration + ": " + run.folderOutputPath
-                                    + " tag=" + GitBackupRepository.tagNameForBackupId(run.backupId));
+                            "Chronos git backup skipped in " + duration + " (unchanged): "
+                                    + run.folderOutputPath);
+                    run.context.sendChat("Backup skipped: no changes since last snapshot.");
                 } else {
-                    run.context.logInfo("Chronos backup completed in " + duration + ": " + run.folderOutputPath);
+                    if (run.compressionMethod == CompressionMethod.ZIP) {
+                        run.context.logInfo(
+                                "Chronos backup completed in " + duration + ": " + run.zipOutputPath);
+                    } else if (run.compressionMethod == CompressionMethod.GIT) {
+                        run.context.logInfo(
+                                "Chronos git backup completed in " + duration + ": " + run.folderOutputPath
+                                        + " tag=" + GitBackupRepository.tagNameForBackupId(run.backupId));
+                    } else {
+                        run.context.logInfo(
+                                "Chronos backup completed in " + duration + ": " + run.folderOutputPath);
+                    }
+                    run.context.sendChat("Backup completed in " + duration + ".");
+                    // Skip sync if a speedtest is in progress
+                    if (!isSpeedtestSessionActive())
+                        CloudSync.requestSync();
+                    // Git worktrees sync via Google Drive like zip/none. Native git push is
+                    // disabled for now.
                 }
-                run.context.sendChat("Backup completed in " + duration + ".");
-                // Skip sync if a speedtest is in progress
-                if (!isSpeedtestSessionActive())
-                    CloudSync.requestSync();
-                // Git worktrees sync via Google Drive like zip/none. Native git push is
-                // disabled for now.
             }
         } finally {
             if (!backupFinishedSuccessfully) {
@@ -1015,6 +1025,10 @@ public final class Backupper {
         final AtomicBoolean finalizeClaimed = new AtomicBoolean(false);
         volatile boolean workerFinished;
         volatile boolean backupFinishedSuccessfully;
+        /**
+         * Git mode only. Scan found no changes, so commit/tag/CloudSync were skipped.
+         */
+        volatile boolean gitBackupSkippedUnchanged;
         volatile boolean announceUserCancelInChat;
         volatile Throwable workerError;
         Thread workerThread;

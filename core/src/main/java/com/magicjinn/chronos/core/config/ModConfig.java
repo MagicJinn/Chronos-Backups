@@ -117,6 +117,7 @@ public final class ModConfig {
         out.maxStoredBackups = maxStoredBackups;
         out.maxStoredBackupsRemote = maxStoredBackupsRemote;
         out.compressionMethod = compressionMethod;
+        out.allowNativeGit = allowNativeGit;
         out.shouldKeepLocalBackups = shouldKeepLocalBackups;
         out.googleDriveEnabled = googleDriveEnabled;
         out.copyBlacklist = copyBlacklist == null ? new ArrayList<String>() : new ArrayList<String>(copyBlacklist);
