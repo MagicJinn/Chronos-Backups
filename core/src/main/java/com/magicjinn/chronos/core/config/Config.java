@@ -218,7 +218,8 @@ public final class Config {
         }
     }
 
-    private static Path configPath() {
+    /** Path to {@code config/chronos.toml} under the running directory. */
+    public static Path configPath() {
         return Core.RunningDirectory.resolve(CONFIG_FOLDER_NAME).resolve(CONFIG_FILE_NAME);
     }
 

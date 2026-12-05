@@ -8,10 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -38,8 +35,9 @@ public final class SourceManifest {
     public int version = SCHEMA_VERSION;
 
     /**
-     * Hash of prune settings + blacklist that affect pruned output. If changed, all
-     * source files must be re-pruned.
+     * SHA-256 of {@code chronos.toml} from the last successful git snapshot.
+     * Any file change invalidates incremental hashing ({@code forceAll}).
+     * Field name kept for on-disk JSON compatibility.
      */
     public String prunePolicyHash = "";
 
@@ -112,34 +110,16 @@ public final class SourceManifest {
     }
 
     /**
-     * Stable policy id. When this changes, every region file must be re-pruned even
-     * if source hashes match.
+     * SHA-256 of {@code chronos.toml} bytes. Empty string if the file is missing.
      */
-    public static String computePrunePolicyHash(
-            boolean pruneChunks,
-            int pruneTimeRequirementSeconds,
-            List<String> copyBlacklist) {
-        StringBuilder sb = new StringBuilder(128);
-        sb.append("schema=").append(SCHEMA_VERSION);
-        sb.append(";pruneChunks=").append(pruneChunks);
-        sb.append(";pruneSeconds=").append(Math.max(0, pruneTimeRequirementSeconds));
-        sb.append(";blacklist=");
-        List<String> sorted = new ArrayList<String>();
-        if (copyBlacklist != null)
-            for (String entry : copyBlacklist) {
-                if (entry != null && !entry.trim().isEmpty())
-                    sorted.add(entry.trim().replace('\\', '/'));
-            }
-
-        // Sort the blacklist to ensure consistent ordering.
-        Collections.sort(sorted);
-        for (int i = 0; i < sorted.size(); i++) {
-            if (i > 0) {
-                sb.append(',');
-            }
-            sb.append(sorted.get(i));
+    public static String hashConfigFile(Path configFile) {
+        try {
+            if (configFile == null || !Files.isRegularFile(configFile))
+                return "";
+            return sha256Hex(Files.readAllBytes(configFile));
+        } catch (IOException e) {
+            return "";
         }
-        return sha256Hex(sb.toString());
     }
 
     public boolean policyMatches(String expectedPolicyHash) {
@@ -148,17 +128,17 @@ public final class SourceManifest {
                 expectedPolicyHash == null ? "" : expectedPolicyHash);
     }
 
-    private static String sha256Hex(String input) {
+    private static String sha256Hex(byte[] input) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] dig = md.digest(input.getBytes(StandardCharsets.UTF_8));
+            byte[] dig = md.digest(input);
             StringBuilder hex = new StringBuilder(dig.length * 2);
             for (byte b : dig) {
                 hex.append(String.format(Locale.ROOT, "%02x", b));
             }
             return hex.toString();
         } catch (NoSuchAlgorithmException e) {
-            return Integer.toHexString(input.hashCode());
+            return "";
         }
     }
 }

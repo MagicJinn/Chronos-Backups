@@ -1,5 +1,7 @@
 package com.magicjinn.chronos.shell;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import com.magicjinn.chronos.core.Scheduler.EnqueueResult;
@@ -8,6 +10,8 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.context.StringRange;
+import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 
@@ -137,11 +141,25 @@ public final class ChronosBrigadier {
                         }));
     }
 
-    private static CompletableFuture<Suggestions> suggestExportTags(SuggestionsBuilder builder) {
-        for (String tag : ChronosCommandActions.suggestExportTags(builder.getRemaining())) {
-            builder.suggest(tag);
+    /**
+     * Export-tag tab complete, newest first. Bypasses
+     * {@link SuggestionsBuilder#build()} / {@link Suggestions#create}, which
+     * re-sort suggestions A-Z (oldest timestamp tags on top).
+     */
+    public static CompletableFuture<Suggestions> suggestExportTags(SuggestionsBuilder builder) {
+        List<String> tags = ChronosCommandActions.suggestExportTags(builder.getRemaining());
+        if (tags.isEmpty())
+            return Suggestions.empty();
+
+        String remaining = builder.getRemaining();
+        StringRange range = StringRange.between(builder.getStart(), builder.getInput().length());
+        List<Suggestion> suggestions = new ArrayList<Suggestion>(tags.size());
+        for (String tag : tags) {
+            if (tag.equals(remaining))
+                continue;
+            suggestions.add(new Suggestion(range, tag));
         }
-        return builder.buildFuture();
+        return CompletableFuture.completedFuture(new Suggestions(range, suggestions));
     }
 
     public static <S> void register(CommandDispatcher<S> dispatcher, Hooks<S> hooks) {

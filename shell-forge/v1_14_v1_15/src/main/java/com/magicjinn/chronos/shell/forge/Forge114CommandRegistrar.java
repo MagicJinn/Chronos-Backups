@@ -104,13 +104,7 @@ final class Forge114CommandRegistrar implements ShellCommandRegistrar {
                 .then(LiteralArgumentBuilder.<CommandSourceStack>literal(ChronosCommandLiterals.EXPORT)
                         .then(RequiredArgumentBuilder.<CommandSourceStack, String>argument(
                                 "tag", StringArgumentType.word())
-                                .suggests((ctx, builder) -> {
-                                    for (String tag : ChronosCommandActions.suggestExportTags(
-                                            builder.getRemaining())) {
-                                        builder.suggest(tag);
-                                    }
-                                    return builder.buildFuture();
-                                })
+                                .suggests((ctx, builder) -> ChronosBrigadier.suggestExportTags(builder))
                                 .executes(ctx -> onServerThread(ctx, c -> {
                                     String tag = StringArgumentType.getString(c, "tag");
                                     hooks.feedback(

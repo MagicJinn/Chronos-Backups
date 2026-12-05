@@ -160,24 +160,22 @@ public final class NativeGit {
         }
     }
 
-    // This means something, I'm sure.
-    /** Attach HEAD to main at the current tip without rewriting worktree files. */
+    /**
+     * Attach HEAD to main at the current tip without rewriting worktree files.
+     * Fresh repos are unborn (no commits yet). {@code rev-parse --abbrev-ref HEAD}
+     * fails there on newer Git, so use {@code symbolic-ref} instead.
+     */
     private static void ensureOnMain(Path worktree) throws IOException {
-        String branch;
-        try {
-            branch = runCapture(worktree, "rev-parse", "--abbrev-ref", "HEAD");
-        } catch (IOException e) {
-            // Fresh repo after `git init -b main`: HEAD is unborn until the first commit.
-            return;
-        }
+        String branch = tryCapture(worktree, "symbolic-ref", "--short", "HEAD");
         if (branch != null && GitBackupRepository.BRANCH.equals(branch.trim()))
             return;
 
-        String sha = runCapture(worktree, "rev-parse", "HEAD");
-        if (sha == null || sha.trim().isEmpty())
-            throw new IOException("Cannot resolve HEAD while repairing detached git backup repo");
+        // Detached HEAD with commits. Recreate main at that tip. For unborn just point
+        // HEAD at main.
+        String sha = tryCapture(worktree, "rev-parse", "--verify", "HEAD");
+        if (sha != null && !sha.trim().isEmpty())
+            runRequired(worktree, "branch", "-f", GitBackupRepository.BRANCH, sha.trim());
 
-        runRequired(worktree, "branch", "-f", GitBackupRepository.BRANCH, sha.trim());
         runRequired(worktree, "symbolic-ref", "HEAD", "refs/heads/" + GitBackupRepository.BRANCH);
     }
 
@@ -229,6 +227,15 @@ public final class NativeGit {
         return runInternal(worktree, true, args);
     }
 
+    /** Like {@link #runCapture}, but returns null when git exits non-zero. */
+    private static String tryCapture(Path worktree, String... args) {
+        try {
+            return runInternal(worktree, false, args);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
     private static String runInternal(Path worktree, boolean required, String... args)
             throws IOException {
         List<String> cmd = new ArrayList<String>();
@@ -262,7 +269,7 @@ public final class NativeGit {
         }
         if (p.exitValue() != 0) {
             if (!required)
-                return out.toString();
+                return null;
 
             throw new IOException(
                     "git " + joinArgs(args) + " failed (" + p.exitValue() + "): " + out);
