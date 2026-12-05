@@ -306,7 +306,7 @@ public final class Backupper {
     }
 
     /**
-     * Exports a git backup tag into {@code backups/exported/{world}-{tag}} and
+     * Exports a git backup tag into {@code backups/exported/{tag}} and
      * returns that path. Does not touch the live world.
      */
     public static Path exportGitBackup(String tagOrId) throws IOException {
@@ -317,15 +317,11 @@ public final class Backupper {
         if (worktree == null)
             throw new IOException("No active world backup folder");
 
-        BackupRuntimeContext ctx = Scheduler.tryGetRuntimeContext();
-        String world = ctx != null
-                ? ChronosBackupArtifacts.sanitizeWorldDirName(ctx.getWorldName())
-                : "world";
         String tag = GitBackupRepository.tagNameForBackupId(tagOrId);
         String safeTag = ChronosBackupArtifacts.sanitizeWorldDirName(tag);
         Path dest = chronosFolder
                 .resolve(ChronosBackupArtifacts.EXPORTED_FOLDER_NAME)
-                .resolve(world + "-" + safeTag);
+                .resolve(safeTag);
 
         return GitBackupEngine.exportSnapshot(worktree, tag, dest);
     }
