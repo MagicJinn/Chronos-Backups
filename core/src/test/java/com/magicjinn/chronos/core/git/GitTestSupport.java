@@ -187,12 +187,13 @@ final class GitTestSupport {
         }
     }
 
-    static void runIncrementalBackup(
+    /** @return whether a new commit/tag was created */
+    static boolean runIncrementalBackup(
             Path worldRoot, Path worktree, String backupId, String worldName)
             throws IOException {
         Path runDir = worldRoot.getParent();
         BackupRuntimeContext ctx = testContext(runDir, worldRoot, worldName);
-        GitBackupEngine.runIncrementalBackup(
+        return GitBackupEngine.runIncrementalBackup(
                 ctx,
                 worldRoot,
                 Collections.singletonList(worldRoot),

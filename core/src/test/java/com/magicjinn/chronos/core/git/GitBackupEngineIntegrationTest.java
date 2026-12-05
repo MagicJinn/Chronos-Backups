@@ -85,26 +85,23 @@ final class GitBackupEngineIntegrationTest {
   }
 
   @Test
-  void secondBackupWithNoWorldChangesStillAdvancesHead() throws Exception {
+  void secondBackupWithNoWorldChangesIsSkipped() throws Exception {
     Path world = temp.resolve("world");
     Path worktree = temp.resolve("git-backup");
     GitTestSupport.populateFakeWorld(world);
 
-    GitTestSupport.runIncrementalBackup(world, worktree, "backup-1", "world");
+    assertTrue(
+        GitTestSupport.runIncrementalBackup(world, worktree, "backup-1", "world"),
+        "first backup should commit");
     long gitBytesAfterFirst = GitTestSupport.gitDirSizeBytes(worktree);
 
-    GitTestSupport.runIncrementalBackup(world, worktree, "backup-2", "world");
+    assertTrue(
+        !GitTestSupport.runIncrementalBackup(world, worktree, "backup-2", "world"),
+        "unchanged world should skip commit/tag");
     long gitBytesAfterSecond = GitTestSupport.gitDirSizeBytes(worktree);
 
     if (GitTestSupport.GitCli.isAvailable()) {
-      // Native git uses --allow-empty; metadata under .chronos still updates each run.
-      assertEquals(2, GitTestSupport.GitCli.commitCount(worktree));
-      Map<String, String> diff = GitTestSupport.GitCli.diffNameStatus(worktree, "HEAD~1");
-      for (String path : diff.keySet()) {
-        assertTrue(
-            path.startsWith(".chronos/"),
-            "Unexpected world file change on no-change backup: " + path + " " + diff);
-      }
+      assertEquals(1, GitTestSupport.GitCli.commitCount(worktree));
     }
 
     long growth = gitBytesAfterSecond - gitBytesAfterFirst;
