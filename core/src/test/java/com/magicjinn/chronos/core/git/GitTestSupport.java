@@ -191,14 +191,33 @@ final class GitTestSupport {
     static boolean runIncrementalBackup(
             Path worldRoot, Path worktree, String backupId, String worldName)
             throws IOException {
-        Path runDir = worldRoot.getParent();
-        BackupRuntimeContext ctx = testContext(runDir, worldRoot, worldName);
-        return GitBackupEngine.runIncrementalBackup(
-                ctx,
+        return runIncrementalBackup(
                 worldRoot,
                 Collections.singletonList(worldRoot),
                 worktree,
-                backupId);
+                backupId,
+                worldName);
+    }
+
+    /**
+     * Multi-container layout (Bukkit/Paper sibling worlds under the run directory).
+     */
+    static boolean runIncrementalBackup(
+            Path layoutRoot,
+            List<Path> saveContainers,
+            Path worktree,
+            String backupId,
+            String worldName)
+            throws IOException {
+        Path runDir = layoutRoot.getParent() != null ? layoutRoot.getParent() : layoutRoot;
+        // When layoutRoot is the server run dir itself, use it as runDirectory.
+        if (saveContainers.size() > 1) {
+            runDir = layoutRoot;
+        }
+        Path primary = saveContainers.isEmpty() ? layoutRoot : saveContainers.get(0);
+        BackupRuntimeContext ctx = testContext(runDir, primary, worldName);
+        return GitBackupEngine.runIncrementalBackup(
+                ctx, layoutRoot, saveContainers, worktree, backupId);
     }
 
     static long gitDirSizeBytes(Path worktree) throws IOException {

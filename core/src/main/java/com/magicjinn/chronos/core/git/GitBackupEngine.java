@@ -106,6 +106,9 @@ public final class GitBackupEngine {
             for (SourceWork work : planned) {
                 List<String> changedRel = work.scan.changed;
                 if (!changedRel.isEmpty()) {
+                    // Nested Bukkit/Paper containers (world_nether, etc.) are not created by
+                    // git init. Match zip-mode copySaveContainersToSnapshot.
+                    Files.createDirectories(work.dest);
                     int[] outCopied = new int[1];
                     RustPrunerBridge.copySelectedFiles(
                             work.sourceRoot,

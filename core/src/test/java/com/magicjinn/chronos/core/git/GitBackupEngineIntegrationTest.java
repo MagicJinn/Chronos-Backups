@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
@@ -104,7 +105,37 @@ final class GitBackupEngineIntegrationTest {
       assertEquals(1, GitTestSupport.GitCli.commitCount(worktree));
     }
 
-    long growth = gitBytesAfterSecond - gitBytesAfterFirst;
-    assertTrue(growth < 512 * 1024L, "Unexpected .git growth: " + growth + " bytes");
-  }
+      long growth = gitBytesAfterSecond - gitBytesAfterFirst;
+      assertTrue(growth < 512 * 1024L, "Unexpected .git growth: " + growth + " bytes");
+    }
+
+    /**
+     * Bukkit/Paper sibling worlds land under nested worktree paths that git init
+     * does not create. Selected copy must still succeed (regression for rust-pruner
+     * status 1).
+     */
+    @Test
+    void multiSaveContainerBackupCreatesNestedDests() throws Exception {
+      Path runDir = temp.resolve("server");
+      Path world = runDir.resolve("world");
+      Path nether = runDir.resolve("world_nether");
+      Path worktree = temp.resolve("git-backup");
+      Files.createDirectories(runDir);
+      GitTestSupport.populateFakeWorld(world);
+      GitTestSupport.populateFakeWorld(nether);
+
+      assertTrue(
+          GitTestSupport.runIncrementalBackup(
+              runDir,
+              Arrays.asList(world, nether),
+              worktree,
+              "multi-v1",
+              "world"),
+          "multi-container first backup should commit");
+
+      assertTrue(Files.isRegularFile(worktree.resolve("world/level.dat")));
+      assertTrue(Files.isRegularFile(worktree.resolve("world_nether/level.dat")));
+      assertTrue(Files.isRegularFile(worktree.resolve("world/region/r.0.0.mca")));
+      assertTrue(Files.isRegularFile(worktree.resolve("world_nether/region/r.0.0.mca")));
+    }
 }

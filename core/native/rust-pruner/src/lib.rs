@@ -503,8 +503,14 @@ pub extern "system" fn Java_com_magicjinn_chronos_core_RustPrunerBridge_copySele
                 }
                 0
             }
-            Err(err) if err.kind() == ErrorKind::PermissionDenied => 5,
-            Err(_) => 1,
+            Err(err) if err.kind() == ErrorKind::PermissionDenied => {
+                eprintln!("Error: selected copy permission / path layout: {err}");
+                5
+            }
+            Err(err) => {
+                eprintln!("Error: selected copy failed: {err}");
+                1
+            }
         }
     }));
 
