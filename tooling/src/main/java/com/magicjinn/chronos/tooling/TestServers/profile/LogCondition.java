@@ -27,22 +27,38 @@ public final class LogCondition {
         this.not = not;
     }
 
+    /**
+     * {@code null} when the JSON field is absent or empty (optional stage
+     * conditions).
+     */
     public static LogCondition parse(Map<String, Object> raw) {
         if (raw == null || raw.isEmpty()) {
-            return new LogCondition(null, null, null, null);
+            return null;
         }
         if (raw.containsKey("not")) {
-            return new LogCondition(null, null, null, parse(castMap(raw.get("not"))));
+            LogCondition inner = parse(castMap(raw.get("not")));
+            if (inner == null)
+                return null;
+
+            return new LogCondition(null, null, null, inner);
         }
         if (raw.containsKey("all")) {
             List<LogCondition> children = new ArrayList<>();
             for (Object item : list(raw.get("all"))) {
-                children.add(parse(castMap(item)));
+                LogCondition child = parse(castMap(item));
+                if (child != null)
+                    children.add(child);
             }
+            if (children.isEmpty())
+                return null;
+
             return new LogCondition(null, null, children, null);
         }
         List<String> phrases = strList(raw.get("anyLogContains"));
         List<String> groups = strList(raw.get("anyMarkerGroups"));
+        if (phrases.isEmpty() && groups.isEmpty())
+            return null;
+
         return new LogCondition(phrases, groups, null, null);
     }
 
@@ -64,7 +80,8 @@ public final class LogCondition {
         if (!anyMarkerGroups.isEmpty() && markers.lineMatchesAnyGroup(line, anyMarkerGroups)) {
             return true;
         }
-        return anyLogContains.isEmpty() && anyMarkerGroups.isEmpty();
+        // Empty leaf never matches a line. Vacuous success is only for satisfiedSince.
+        return false;
     }
 
     /** True when any buffered line since {@code sinceIndex} satisfies this condition. */
