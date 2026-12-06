@@ -91,7 +91,13 @@ public final class PaperBackupWorldController implements BackupWorldController {
 
         if (PaperSchedulers.usesRegionSchedulers()) {
             AsyncWorldPrep prep = activePrep;
-            if (prep == null || prep.kind != AsyncWorldPrep.Kind.FLUSH) {
+            // Never replace an in-flight PAUSE (autosave restore). Doing so orphans
+            // region tasks and thrash-restarts with the next preparePauseSaves call,
+            // which hangs Folia speedtests on consecutive git backups.
+            if (prep != null && prep.kind != AsyncWorldPrep.Kind.FLUSH) {
+                return false;
+            }
+            if (prep == null) {
                 activePrep = AsyncWorldPrep.startFlush(server, PaperRuntime.plugin(server));
                 return false;
             }
@@ -127,7 +133,11 @@ public final class PaperBackupWorldController implements BackupWorldController {
 
         boolean autosave = !disabled;
         AsyncWorldPrep prep = activePrep;
-        if (prep == null || prep.kind != AsyncWorldPrep.Kind.PAUSE || prep.autosave != autosave) {
+        // Wait out an in-flight FLUSH instead of replacing it (same thrash as above).
+        if (prep != null && prep.kind != AsyncWorldPrep.Kind.PAUSE)
+            return false;
+
+        if (prep == null || prep.autosave != autosave) {
             activePrep = AsyncWorldPrep.startPause(server, PaperRuntime.plugin(server), autosave);
             return false;
         }

@@ -53,8 +53,15 @@ public final class NativeGit {
     public static void ensureInitialized(Path worktree) throws IOException {
         Files.createDirectories(worktree);
         Path gitDir = worktree.resolve(".git");
-        if (!Files.exists(gitDir))
-            runRequired(worktree, "init", "-b", "main");
+        if (!Files.exists(gitDir)) {
+            // Avoid `git init -b` (Git >= 2.28 only)
+            runRequired(worktree, "init");
+            runRequired(
+                    worktree,
+                    "symbolic-ref",
+                    "HEAD",
+                    "refs/heads/" + GitBackupRepository.BRANCH);
+        }
 
         run(worktree, "config", "core.autocrlf", "false");
         run(worktree, "config", "pack.window", "0");
