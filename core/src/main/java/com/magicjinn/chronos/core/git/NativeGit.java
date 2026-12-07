@@ -52,10 +52,15 @@ public final class NativeGit {
 
     public static void ensureInitialized(Path worktree) throws IOException {
         Files.createDirectories(worktree);
-        Path gitDir = worktree.resolve(".git");
+        Path gitDir = gitDir(worktree);
         if (!Files.exists(gitDir)) {
             // Avoid `git init -b` (Git >= 2.28 only)
             runRequired(worktree, "init");
+            if (!Files.exists(gitDir)) {
+                throw new IOException(
+                        "git init did not create " + gitDir
+                                + " (refusing to use a parent repository)");
+            }
             runRequired(
                     worktree,
                     "symbolic-ref",
@@ -63,7 +68,12 @@ public final class NativeGit {
                     "refs/heads/" + GitBackupRepository.BRANCH);
         }
 
+        assertIsolatedRepo(worktree);
+
         run(worktree, "config", "core.autocrlf", "false");
+        // Windows MAX_PATH (260) bites deep datapack trees; Git for Windows honors
+        // this.
+        run(worktree, "config", "core.longpaths", "true");
         run(worktree, "config", "pack.window", "0");
         run(worktree, "config", "core.bigFileThreshold", "1073741824");
         run(worktree, "config", "user.name", "Chronos Backups");
@@ -111,12 +121,10 @@ public final class NativeGit {
             throw new IOException("Export destination already exists: " + destDir);
         }
         Files.createDirectories(destDir);
-        Path gitDir = worktree.resolve(".git");
         // restore --source does not move HEAD (unlike checkout, which detached the backup repo).
-        runRequired(
+        runRequiredAt(
                 worktree,
-                "--git-dir=" + gitDir.toAbsolutePath().normalize(),
-                "--work-tree=" + destDir.toAbsolutePath().normalize(),
+                destDir,
                 "restore",
                 "--source=" + tag,
                 "--worktree",
@@ -193,6 +201,30 @@ public final class NativeGit {
         return tagName.trim();
     }
 
+    private static Path gitDir(Path worktree) {
+        return worktree.toAbsolutePath().normalize().resolve(".git");
+    }
+
+    /**
+     * Refuse to operate if native git would resolve outside the Chronos worktree
+     * (e.g. walking up into a parent project repo under {@code variants/}).
+     */
+    private static void assertIsolatedRepo(Path worktree) throws IOException {
+        Path expected = worktree.toAbsolutePath().normalize();
+        String top = runCapture(worktree, "rev-parse", "--show-toplevel");
+        if (top == null || top.trim().isEmpty()) {
+            throw new IOException("git rev-parse --show-toplevel returned empty for " + expected);
+        }
+        Path actual = Path.of(top.trim()).toAbsolutePath().normalize();
+        if (!actual.equals(expected)) {
+            throw new IOException(
+                    "Git backup refused: resolved toplevel "
+                            + actual
+                            + " is outside Chronos worktree "
+                            + expected);
+        }
+    }
+
     private static ProbeResult probe() {
         try {
             ProcessBuilder pb = new ProcessBuilder("git", "--version");
@@ -227,31 +259,50 @@ public final class NativeGit {
     }
 
     private static void runRequired(Path worktree, String... args) throws IOException {
-        runInternal(worktree, true, args);
+        runInternal(worktree, worktree, true, args);
+    }
+
+    private static void runRequiredAt(Path gitWorktree, Path checkoutWorkTree, String... args)
+            throws IOException {
+        runInternal(gitWorktree, checkoutWorkTree, true, args);
     }
 
     private static String runCapture(Path worktree, String... args) throws IOException {
-        return runInternal(worktree, true, args);
+        return runInternal(worktree, worktree, true, args);
     }
 
     /** Like {@link #runCapture}, but returns null when git exits non-zero. */
     private static String tryCapture(Path worktree, String... args) {
         try {
-            return runInternal(worktree, false, args);
+            return runInternal(worktree, worktree, false, args);
         } catch (IOException e) {
             return null;
         }
     }
 
-    private static String runInternal(Path worktree, boolean required, String... args)
+    private static String runInternal(
+            Path gitWorktree, Path checkoutWorkTree, boolean required, String... args)
             throws IOException {
+        Path absGitWorktree = gitWorktree.toAbsolutePath().normalize();
+        Path absCheckout = checkoutWorkTree.toAbsolutePath().normalize();
+        Path absGitDir = absGitWorktree.resolve(".git");
+
         List<String> cmd = new ArrayList<String>();
         cmd.add("git");
+        // Pin repo identity so cwd under a parent project never discovers that .git.
+        cmd.add("--git-dir=" + absGitDir);
+        cmd.add("--work-tree=" + absCheckout);
         for (String arg : args) {
             cmd.add(arg);
         }
         ProcessBuilder pb = new ProcessBuilder(cmd);
-        pb.directory(worktree.toFile());
+        pb.directory(absGitWorktree.toFile());
+        // Inherited GIT_DIR / GIT_WORK_TREE would override and can hit a parent repo.
+        pb.environment().remove("GIT_DIR");
+        pb.environment().remove("GIT_WORK_TREE");
+        pb.environment().remove("GIT_COMMON_DIR");
+        pb.environment().remove("GIT_OBJECT_DIRECTORY");
+        pb.environment().remove("GIT_INDEX_FILE");
         pb.redirectErrorStream(true);
         Process p = pb.start();
         StringBuilder out = new StringBuilder();
