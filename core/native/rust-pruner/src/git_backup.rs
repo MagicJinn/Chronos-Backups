@@ -37,6 +37,8 @@ fn tune_config(worktree: &Path) -> io::Result<()> {
         String::new()
     };
     ensure_config_kv(&mut body, "core", "autocrlf", "false");
+    // Windows MAX_PATH (260) bites deep datapack trees.
+    ensure_config_kv(&mut body, "core", "longpaths", "true");
     ensure_config_kv(&mut body, "core", "bigFileThreshold", "1073741824");
     ensure_config_kv(&mut body, "pack", "window", "0");
     ensure_config_kv(&mut body, "user", "name", AUTHOR_NAME);
