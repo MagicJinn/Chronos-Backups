@@ -4,6 +4,7 @@ import com.magicjinn.chronos.tooling.CompileGroupLoaders;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import com.magicjinn.chronos.tooling.TestServers.docker.DockerMinecraftServer;
+import com.magicjinn.chronos.tooling.TestServers.docker.DockerServerImage;
 import com.magicjinn.chronos.tooling.TestServers.profile.MarkersCatalog;
 import com.magicjinn.chronos.tooling.TestServers.profile.ProfileRunner;
 import com.magicjinn.chronos.tooling.TestServers.profile.TestServersDefinitions;
@@ -298,6 +299,25 @@ public final class TestServers {
     }
 
     /**
+     * Optional per-MC override of the itzg image used for Docker tests
+     * ({@code dockerImageOverrides} in a loader config). Values are either a full
+     * image ref or a tag/digest relative to {@code itzg/minecraft-server}.
+     */
+    @SuppressWarnings("unchecked")
+    static String resolveDockerImageOverride(String minecraftVersion, Map<String, Object> loaderConfig) {
+        Object raw = loaderConfig.get("dockerImageOverrides");
+        if (!(raw instanceof Map<?, ?>))
+            return null;
+
+        Map<String, String> overrides = (Map<String, String>) raw;
+        String override = overrides.get(minecraftVersion);
+        if (override == null || override.isBlank())
+            return null;
+
+        return DockerServerImage.resolveImageRef(override);
+    }
+
+    /**
      * Forge often lacks {@code x.y.0} installers. Pick the newest supported patch
      * on
      * the same minor line (e.g. {@code 1.15.0} -> {@code 1.15.2}), not the compile
@@ -519,6 +539,7 @@ public final class TestServers {
                         String forgeInstallerUrl = null;
                         String neoForgeVersion = null;
                         String paperChannel = null;
+                        String dockerImage = resolveDockerImageOverride(version, loaderConfig);
 
                         if ("FABRIC".equalsIgnoreCase(loaderKey)) {
                             fabricLoader = resolveFabricLoaderVersion(version, group);
@@ -535,7 +556,8 @@ public final class TestServers {
                         }
                         servers.add(new DockerMinecraftServer(
                                 loaderKey, version, dockerVersion, modJar, fabricLoader,
-                                modrinthProjects, forgeVersion, forgeInstallerUrl, neoForgeVersion, paperChannel));
+                                modrinthProjects, forgeVersion, forgeInstallerUrl, neoForgeVersion, paperChannel,
+                                dockerImage));
                     }
                 }
             }

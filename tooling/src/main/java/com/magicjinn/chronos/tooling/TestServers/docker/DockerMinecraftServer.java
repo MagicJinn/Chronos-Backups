@@ -61,6 +61,12 @@ public class DockerMinecraftServer {
     private final String forgeInstallerUrl;
     /** Optional. Passed as {@code PAPER_CHANNEL} for Paper servers (e.g. {@code experimental}). */
     private final String paperChannel;
+    /**
+     * Optional. Full itzg image ref from {@code dockerImageOverrides}. When null,
+     * {@link DockerServerImage#imageFor(String)} chooses {@code java<major>} from
+     * the Java matrix.
+     */
+    private final String dockerImage;
 
     public DockerMinecraftServer(
             String loaderKey,
@@ -68,7 +74,7 @@ public class DockerMinecraftServer {
             int gamePort,
             int rconPort,
             Path modJarPath) {
-        this(loaderKey, version, version, modJarPath, null, null, null, null, null, null);
+        this(loaderKey, version, version, modJarPath, null, null, null, null, null, null, null);
         this.gamePort = gamePort;
         this.rconPort = rconPort;
     }
@@ -81,7 +87,8 @@ public class DockerMinecraftServer {
             Path modJarPath,
             String fabricLoaderVersion,
             String modrinthProjects) {
-        this(loaderKey, version, version, modJarPath, fabricLoaderVersion, modrinthProjects, null, null, null, null);
+        this(loaderKey, version, version, modJarPath, fabricLoaderVersion, modrinthProjects, null, null, null, null,
+                null);
         this.gamePort = gamePort;
         this.rconPort = rconPort;
     }
@@ -96,7 +103,7 @@ public class DockerMinecraftServer {
             String modrinthProjects,
             String forgeVersion) {
         this(loaderKey, version, version, modJarPath, fabricLoaderVersion, modrinthProjects, forgeVersion, null, null,
-                null);
+                null, null);
         this.gamePort = gamePort;
         this.rconPort = rconPort;
     }
@@ -111,7 +118,7 @@ public class DockerMinecraftServer {
             String forgeVersion,
             String forgeInstallerUrl) {
         this(loaderKey, version, dockerVersion, modJarPath, fabricLoaderVersion, modrinthProjects, forgeVersion,
-                forgeInstallerUrl, null, null);
+                forgeInstallerUrl, null, null, null);
     }
 
     public DockerMinecraftServer(
@@ -125,7 +132,7 @@ public class DockerMinecraftServer {
             String forgeInstallerUrl,
             String neoForgeVersion) {
         this(loaderKey, version, dockerVersion, modJarPath, fabricLoaderVersion, modrinthProjects, forgeVersion,
-                forgeInstallerUrl, neoForgeVersion, null);
+                forgeInstallerUrl, neoForgeVersion, null, null);
     }
 
     public DockerMinecraftServer(
@@ -139,6 +146,22 @@ public class DockerMinecraftServer {
             String forgeInstallerUrl,
             String neoForgeVersion,
             String paperChannel) {
+        this(loaderKey, version, dockerVersion, modJarPath, fabricLoaderVersion, modrinthProjects, forgeVersion,
+                forgeInstallerUrl, neoForgeVersion, paperChannel, null);
+    }
+
+    public DockerMinecraftServer(
+            String loaderKey,
+            String version,
+            String dockerVersion,
+            Path modJarPath,
+            String fabricLoaderVersion,
+            String modrinthProjects,
+            String forgeVersion,
+            String forgeInstallerUrl,
+            String neoForgeVersion,
+            String paperChannel,
+            String dockerImage) {
         this.loaderKey = loaderKey;
         this.version = version;
         this.dockerVersion = dockerVersion;
@@ -149,6 +172,7 @@ public class DockerMinecraftServer {
         this.forgeInstallerUrl = forgeInstallerUrl;
         this.neoForgeVersion = neoForgeVersion;
         this.paperChannel = paperChannel;
+        this.dockerImage = dockerImage;
     }
 
     /** Binds host ports immediately before {@link #createDockerContainer()}. */
@@ -213,7 +237,8 @@ public class DockerMinecraftServer {
                 + optionalDetail("MODRINTH_PROJECTS", modrinthProjects)
                 + (forgeDetail.isEmpty() ? optionalDetail("FORGE_VERSION", forgeVersion) : forgeDetail)
                 + optionalDetail("NEOFORGE_VERSION", neoForgeVersion)
-                + optionalDetail("PAPER_CHANNEL", paperChannel);
+                + optionalDetail("PAPER_CHANNEL", paperChannel)
+                + optionalDetail("DOCKER_IMAGE", dockerImage);
         return loaderKey + '-' + version + ports + " (mod jar: " + modJarPath.getFileName() + ')' + env;
     }
 
@@ -311,7 +336,7 @@ public class DockerMinecraftServer {
         resetSavedWorlds(dataDir);
         stageModJar(dataDir);
         String containerName = containerName();
-        String image = DockerServerImage.imageFor(getVersion());
+        String image = DockerServerImage.imageFor(getVersion(), dockerImage);
         System.out.println("Starting " + containerName + " with image " + image);
 
         List<String> command = new ArrayList<>();
