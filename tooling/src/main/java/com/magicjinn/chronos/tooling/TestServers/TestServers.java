@@ -451,26 +451,28 @@ public final class TestServers {
     /**
      * Returns whether {@code serverName} passes all {@code --filter} patterns.
      * Include patterns (default) match as case ignored substrings, at least one
-     * include must match when any includes are present. Exclude patterns ({@code !prefix})
-     * reject names containing the remainder.
+     * include must match when any includes are present. Exclude patterns
+     * ({@code !prefix}) reject names containing the remainder. Dots and underscores
+     * are interchangeable in patterns (same as {@code --only}), so {@code 1.14}
+     * matches {@code fabric-1_14_4}.
      */
     static boolean matchesNameFilters(String serverName, List<String> filters) {
         if (filters.isEmpty()) {
             return true;
         }
-        String name = serverName.toLowerCase(Locale.ROOT);
+        String name = normalizeFilterToken(serverName);
         List<String> includes = new ArrayList<>();
         List<String> excludes = new ArrayList<>();
         for (String filter : filters) {
             String trimmed = filter.trim();
             if (trimmed.startsWith("!")) {
-                String pattern = trimmed.substring(1).trim().toLowerCase(Locale.ROOT);
+                String pattern = normalizeFilterToken(trimmed.substring(1));
                 if (pattern.isEmpty()) {
                     throw new IllegalArgumentException("--filter ! requires a pattern after '!'");
                 }
                 excludes.add(pattern);
             } else {
-                String pattern = trimmed.toLowerCase(Locale.ROOT);
+                String pattern = normalizeFilterToken(trimmed);
                 if (pattern.isEmpty()) {
                     throw new IllegalArgumentException("--filter requires a non-empty pattern");
                 }
@@ -725,6 +727,14 @@ public final class TestServers {
         return loader + "-" + version;
     }
 
+    /**
+     * Lowercase and treat {@code .} like {@code _} so version filters match target
+     * keys.
+     */
+    static String normalizeFilterToken(String token) {
+        return token.trim().toLowerCase(Locale.ROOT).replace('.', '_');
+    }
+
     private static void printUsage() {
         System.out.println("""
                 Usage: TestServers [--profile <id>] [--only <target>]... [--filter <pattern>]...
@@ -737,8 +747,9 @@ public final class TestServers {
                                       loader-version with dots or underscores, e.g. fabric-1.14.4
                                       or forge-1_14_4.
                   --filter <pattern>  Run only servers whose name contains the pattern (repeatable,
-                                      case ignored). Prefix with ! to exclude matches, e.g.
-                                      --filter folia or --filter !folia.
+                                      case ignored. Dots and underscores are interchangeable).
+                                      Prefix with ! to exclude matches, e.g. --filter 1.14,
+                                      --filter folia, or --filter !folia.
                   --help              Show this help text.
                 """);
     }

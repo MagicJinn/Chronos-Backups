@@ -227,7 +227,7 @@ To run one or a few targets instead of the full matrix, pass `-Pchronos.testServ
 
 Pass `--profile smoke-only` for zip speedtest only. Pass `--profile <id>` for any profile in `tooling/testservers/profiles/`.
 
-You can also pass `--filter` (repeatable) to include or exclude servers by substring in the target name (case ignored). Prefix a filter with `!` to exclude matches, e.g. `--filter folia` or `--filter !folia`.
+You can also pass `--filter` (repeatable) to include or exclude servers by substring in the target name (case ignored. Dots and underscores are interchangeable, e.g. `1.14` matches `fabric-1_14_4`). Prefix a filter with `!` to exclude matches, e.g. `--filter folia` or `--filter !folia`.
 
 This test is meant for power users and should be run at least once before any release to ensure the mod is working correctly on every supported version. On the initial run, it will need to pull every Docker Image (7 in total), as well as create and install every loader and version in the server, for over 275 combinations. This can take an extremely long time on first install, but will mostly be cached after that. The entire test run, after the initial install, can still take several hours in the best case scenario.
 
@@ -244,6 +244,7 @@ This test is meant for power users and should be run at least once before any re
 ./gradlew testServers
 ./gradlew testServers "-Pchronos.testServers.args=--only fabric-1.14.4"
 ./gradlew testServers "-Pchronos.testServers.args=--only fabric-1_14_4 --only forge-1_14_4"
+./gradlew testServers "-Pchronos.testServers.args=--filter 1.14"
 ./gradlew testServers "-Pchronos.testServers.args=--filter folia"
 ./gradlew testServers "-Pchronos.testServers.args=--filter !folia"
 ./gradlew testServers "-Pchronos.testServers.args=--profile smoke-only --only fabric-1.21.4"
