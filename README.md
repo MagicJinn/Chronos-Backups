@@ -219,11 +219,15 @@ All commands should be run from the repository root. The Gradle project provides
 
 testServers is a utility that uses Docker and the `itzg/minecraft-server` image to run integration tests for every supported loader/version combination. It first creates a Rust build environment in Docker and uses cargo-zigbuild to compile the rust-pruner library for linux-x86_64. It then builds all JARs with the native library included.
 
-Once the artifacts are built, testServers starts a Dockerized Minecraft server for each supported loader/version combination. During startup, it checks the server logs for a number of markers to verify that the mod loaded and initialized correctly. Finally, it runs the speedtest command to confirm that backups function correctly and meet expected performance targets.
+Once the artifacts are built, testServers starts a Dockerized Minecraft server for each supported loader/version combination and runs a **run profile** from `tooling/testservers/profiles/`. Profiles chain **test sets** (multi-stage scripts in `tooling/testservers/sets/`) in one session per target so additional checks (for example git-mode after zip smoke) do not add another cold boot. See `tooling/testservers/README.md`.
+
+The default profile runs a zip speedtest, switches to `compressionMethod = "git"` via `/chronos reload`, and runs a git-mode speedtest on the same JVM.
 
 To run one or a few targets instead of the full matrix, pass `-Pchronos.testServers.args` with `--only` (repeatable). Targets use the form `loader-version`, with dots or underscores in the version (e.g. `fabric-1.14.4`, `forge-1_14_4`). These match the Docker container id suffix (`chronos-fabric-1_14_4`).
 
-You can also pass `--filter` (repeatable) to include or exclude servers by substring in the target name (case ignored). Prefix a filter with `!` to exclude matches, e.g. `--filter folia` or `--filter !folia`.
+Pass `--profile smoke-only` for zip speedtest only. Pass `--profile <id>` for any profile in `tooling/testservers/profiles/`.
+
+You can also pass `--filter` (repeatable) to include or exclude servers by substring in the target name (case ignored. Dots and underscores are interchangeable, e.g. `1.14` matches `fabric-1_14_4`). Prefix a filter with `!` to exclude matches, e.g. `--filter folia` or `--filter !folia`.
 
 This test is meant for power users and should be run at least once before any release to ensure the mod is working correctly on every supported version. On the initial run, it will need to pull every Docker Image (7 in total), as well as create and install every loader and version in the server, for over 275 combinations. This can take an extremely long time on first install, but will mostly be cached after that. The entire test run, after the initial install, can still take several hours in the best case scenario.
 
@@ -240,6 +244,8 @@ This test is meant for power users and should be run at least once before any re
 ./gradlew testServers
 ./gradlew testServers "-Pchronos.testServers.args=--only fabric-1.14.4"
 ./gradlew testServers "-Pchronos.testServers.args=--only fabric-1_14_4 --only forge-1_14_4"
+./gradlew testServers "-Pchronos.testServers.args=--filter 1.14"
 ./gradlew testServers "-Pchronos.testServers.args=--filter folia"
 ./gradlew testServers "-Pchronos.testServers.args=--filter !folia"
+./gradlew testServers "-Pchronos.testServers.args=--profile smoke-only --only fabric-1.21.4"
 ```

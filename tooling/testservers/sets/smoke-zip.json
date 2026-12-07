@@ -1,0 +1,40 @@
+{
+  "id": "smoke-zip",
+  "title": "Zip compression speedtest smoke",
+  "bootstrap": {
+    "readyMarkerGroups": ["bootReady"],
+    "abortMarkerGroups": ["fatal", "setupFatal"],
+    "seedChronosToml": "scheduleBackups = false\ncompressionMethod = \"zip\"\n"
+  },
+  "stages": [
+    {
+      "id": "speedtest",
+      "actions": [
+        { "delayMs": 2000 },
+        { "console": "chronos speedtest 6" }
+      ],
+      "completeWhen": {
+        "anyLogContains": ["Speedtest finished"]
+      },
+      "successWhen": {
+        "all": [
+          { "anyLogContains": ["Speedtest finished"] },
+          {
+            "not": {
+              "anyMarkerGroups": ["speedtestNoBackups"]
+            }
+          }
+        ]
+      },
+      "failureWhen": {
+        "anyMarkerGroups": ["backupFailed"]
+      },
+      "warnWhen": {
+        "anyMarkerGroups": ["worry"]
+      }
+    }
+  ],
+  "teardown": {
+    "stopServer": false
+  }
+}

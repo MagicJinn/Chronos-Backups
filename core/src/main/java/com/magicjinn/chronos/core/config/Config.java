@@ -218,9 +218,15 @@ public final class Config {
         }
     }
 
-    /** Path to {@code config/chronos.toml} under the running directory. */
+    /**
+     * Path to {@code config/chronos.toml} under the running directory, or null if
+     * unset.
+     */
     public static Path configPath() {
-        return Core.RunningDirectory.resolve(CONFIG_FOLDER_NAME).resolve(CONFIG_FILE_NAME);
+        Path runDir = Core.RunningDirectory;
+        if (runDir == null)
+            return null;
+        return runDir.resolve(CONFIG_FOLDER_NAME).resolve(CONFIG_FILE_NAME);
     }
 
     private static void recordFingerprint(Path configPath) {

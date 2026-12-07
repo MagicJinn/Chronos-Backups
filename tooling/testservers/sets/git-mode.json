@@ -1,0 +1,74 @@
+{
+  "id": "git-mode",
+  "title": "Git compression speedtest after reload",
+  "skipBootstrapWhenWarm": true,
+  "bootstrap": {
+    "abortMarkerGroups": ["fatal", "setupFatal"]
+  },
+  "stages": [
+    {
+      "id": "enable-git",
+      "actions": [
+        {
+          "patchChronosToml": {
+            "compressionMethod": "git",
+            "allowNativeGit": true,
+            "scheduleBackups": false
+          }
+        },
+        { "delayMs": 500 },
+        { "console": "chronos reload" }
+      ],
+      "completeWhen": {
+        "anyLogContains": [
+          "Reloaded chronos.toml.",
+          "Forced reload of chronos.toml."
+        ]
+      },
+      "successWhen": {
+        "not": {
+          "anyLogContains": ["Could not reload chronos.toml"]
+        }
+      },
+      "failureWhen": {
+        "anyLogContains": ["Could not reload chronos.toml"]
+      }
+    },
+    {
+      "id": "git-speedtest",
+      "actions": [
+        { "delayMs": 3000 },
+        { "console": "chronos speedtest 6" }
+      ],
+      "completeWhen": {
+        "anyLogContains": ["Speedtest finished"]
+      },
+      "successWhen": {
+        "all": [
+          { "anyLogContains": ["Speedtest finished"] },
+          {
+            "not": {
+              "anyMarkerGroups": ["speedtestNoBackups"]
+            }
+          },
+          {
+            "not": {
+              "anyLogContains": [
+                "This command requires compressionMethod = \"git\""
+              ]
+            }
+          }
+        ]
+      },
+      "failureWhen": {
+        "anyMarkerGroups": ["backupFailed"]
+      },
+      "warnWhen": {
+        "anyMarkerGroups": ["worry"]
+      }
+    }
+  ],
+  "teardown": {
+    "stopServer": false
+  }
+}

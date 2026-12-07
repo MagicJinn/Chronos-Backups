@@ -68,7 +68,8 @@ pub fn entry_allowed_for_hash(entry: &DirEntry, world_root: &Path, blacklist: &[
 
 fn assert_cache_outside_world(world_root: &Path, cache_root: &Path) -> io::Result<()> {
     let w = fs::canonicalize(world_root)?;
-    let c = fs::canonicalize(cache_root)?;
+    // Dest may not exist yet (git incremental copy of Bukkit sibling worlds).
+    let c = resolve_path_for_containment_check(cache_root)?;
     if c.starts_with(&w) {
         return Err(io::Error::new(
             ErrorKind::PermissionDenied,
@@ -78,6 +79,41 @@ fn assert_cache_outside_world(world_root: &Path, cache_root: &Path) -> io::Resul
         ));
     }
     Ok(())
+}
+
+/// Canonicalize when the path exists. Otherwise join the nearest existing ancestor
+/// with the remaining components so containment checks work before create_dir_all.
+fn resolve_path_for_containment_check(path: &Path) -> io::Result<PathBuf> {
+    if let Ok(p) = fs::canonicalize(path) {
+        return Ok(p);
+    }
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()?.join(path)
+    };
+    let mut suffix = Vec::new();
+    let mut cursor = abs.as_path();
+    loop {
+        if let Ok(base) = fs::canonicalize(cursor) {
+            let mut out = base;
+            for part in suffix.iter().rev() {
+                out.push(part);
+            }
+            return Ok(out);
+        }
+        match cursor.file_name() {
+            Some(name) => {
+                suffix.push(name.to_os_string());
+                match cursor.parent() {
+                    Some(parent) if !parent.as_os_str().is_empty() => cursor = parent,
+                    _ => break,
+                }
+            }
+            None => break,
+        }
+    }
+    Ok(abs)
 }
 
 /// Walks `world_root`, creates directories under `dest_root`, returns (src, dst) file copy jobs.
@@ -153,6 +189,7 @@ pub fn copy_selected_files(
     max_copy_worker_threads: usize,
 ) -> io::Result<usize> {
     assert_cache_outside_world(world_root, dest_root)?;
+    fs::create_dir_all(dest_root)?;
     let mut jobs: Vec<(PathBuf, PathBuf)> = Vec::with_capacity(relative_paths.len());
     for rel in relative_paths {
         let rel_norm = rel.replace('\\', "/");

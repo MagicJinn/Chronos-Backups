@@ -1,0 +1,12 @@
+{
+  "id": "default",
+  "title": "Zip smoke then git mode (one boot per target)",
+  "bootsPerTarget": 1,
+  "onTestSetFailure": "abort",
+  "longShutdownMarkerGroups": ["longShutdown"],
+  "testSets": [
+    { "id": "smoke-zip", "entry": "cold" },
+    { "id": "git-mode", "entry": "warm-continue" }
+  ],
+  "stopServerAfterProfile": true
+}

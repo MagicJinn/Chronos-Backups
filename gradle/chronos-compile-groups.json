@@ -393,6 +393,9 @@
         "buildTemplateKey": "forgeBuildGradle116",
         "mappingsKind": "mojmap",
         "metadataTemplate": "forgeModsToml",
+        "dockerImageOverrides": {
+          "1.16.4": "java8@sha256:6f263aed44646dc65852d6e5899dc9fcb4bb78dae31a38fc8f791b1396d1ce61"
+        },
         "loaderKeys": [
           "FORGE"
         ]

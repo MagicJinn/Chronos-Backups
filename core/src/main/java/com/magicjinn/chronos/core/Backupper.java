@@ -113,6 +113,10 @@ public final class Backupper {
         return pendingBackupBegin != null;
     }
 
+    static boolean hasPendingAutosaveRestore() {
+        return pendingAutosaveRestore != null;
+    }
+
     /**
      * Whether a speedtest session is currently active.
      */
@@ -215,7 +219,9 @@ public final class Backupper {
             return;
         }
 
-        if (!isBackupRunActive() && !hasPendingBackupBegin()) {
+        // Folia shares one AsyncWorldPrep slot for flush and autosave restore.
+        // Starting the next backup before restore finishes thrash-restarts both.
+        if (!isBackupRunActive() && !hasPendingBackupBegin() && !hasPendingAutosaveRestore()) {
             tryBeginBackup(session.context);
         }
         if (isBackupRunActive() || hasPendingBackupBegin()) {
