@@ -409,11 +409,13 @@ public final class Config {
 
     /**
      * Prefix for Chronos server chat on 1.13+ ({@code /tellraw}). Unused for
-     * legacy {@code /say} broadcasts on 1.12 and below.
+     * legacy {@code /say} broadcasts on 1.12 and below. Always wraps the
+     * configured label as {@code [label] }.
      */
     public static String getChatPrefix() {
         String raw = live().chatPrefix;
-        return raw != null ? raw : BUILTIN_DEFAULTS.chatPrefix;
+        String label = raw != null ? raw : BUILTIN_DEFAULTS.chatPrefix;
+        return "[" + label + "] ";
     }
 
     private Config() {

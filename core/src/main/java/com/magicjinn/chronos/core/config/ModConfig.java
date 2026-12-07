@@ -90,10 +90,11 @@ public final class ModConfig {
     public int commandRequiredPermissionLevel = 4;
 
     /**
-     * Text prepended to Chronos server chat on Minecraft 1.13+ ({@code /tellraw}).
-     * Unused on 1.12 and below, which broadcast with {@code /say} instead.
+     * Label inside the {@code [...]} brackets prepended to Chronos server chat on
+     * Minecraft 1.13+ ({@code /tellraw}). Unused on 1.12 and below, which
+     * broadcast with {@code /say} instead, which always prints [Server].
      */
-    public String chatPrefix = "[Chronos] ";
+    public String chatPrefix = "Chronos";
 
     /**
      * When true, Chronos polls {@code chronos.toml} about every

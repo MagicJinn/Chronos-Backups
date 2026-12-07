@@ -42,7 +42,7 @@ public final class ChronosCommandActions {
     private ChronosCommandActions() {}
 
     private static String chatPrefix() {
-        return Config.live().chatPrefix;
+        return Config.getChatPrefix();
     }
 
     public static String messageRuntimeInactive() {
