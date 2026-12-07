@@ -16,19 +16,21 @@ required-features = ["world-test"]
 
 [dependencies]
 mca = "2.1.2"
-na_nbt = { version = "0.2.1", features = ["shared"], default-features = false }
+na_nbt = { version = "0.3", features = ["shared"], default-features = false }
 flate2 = "1"
 rayon = "1"
 walkdir = "2"
 jni = "0.21"
-rawzip = "0.4.4"
+rawzip = "0.5"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 # Object-store + commit/tag APIs. High-level "git add" porcelain is incomplete,
 # so git_backup.rs walks the worktree and writes blobs/trees itself.
-gix = { version = "0.73", default-features = false, features = [
+# sha1 is required when default-features are off (gix 0.83+).
+gix = { version = "0.91", default-features = false, features = [
     "comfort",
     "revision",
     "attributes",
+    "sha1",
 ] }
 
 [profile.release]
