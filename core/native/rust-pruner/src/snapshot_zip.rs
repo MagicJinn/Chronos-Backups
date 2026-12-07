@@ -69,7 +69,7 @@ impl ZipStreamSink {
 
         let (mut entry, config) = archive
             .new_file(name.as_str())
-            .compression_method(CompressionMethod::Deflate)
+            .compression_method(CompressionMethod::DEFLATE)
             .last_modified(dos_nowish())
             .start()
             .map_err(rawzip_to_io)?;
@@ -78,9 +78,9 @@ impl ZipStreamSink {
         let mut writer = config.wrap(encoder);
         let mut cursor = Cursor::new(bytes);
         io::copy(&mut cursor, &mut writer)?;
-        let (encoder, output) = writer.finish().map_err(rawzip_to_io)?;
+        let (encoder, descriptor) = writer.finish().map_err(rawzip_to_io)?;
         encoder.finish()?;
-        entry.finish(output).map_err(rawzip_to_io)?;
+        entry.finish(descriptor).map_err(rawzip_to_io)?;
         Ok(())
     }
 
@@ -104,7 +104,7 @@ impl ZipStreamSink {
 
         let builder = archive
             .new_file(name.as_str())
-            .compression_method(CompressionMethod::Deflate)
+            .compression_method(CompressionMethod::DEFLATE)
             .last_modified(modified);
 
         let (mut entry, config) = builder.start().map_err(rawzip_to_io)?;
@@ -113,9 +113,9 @@ impl ZipStreamSink {
         let encoder = DeflateEncoder::new(&mut entry, flate2::Compression::default());
         let mut writer = config.wrap(encoder);
         io::copy(&mut file, &mut writer)?;
-        let (encoder, output) = writer.finish().map_err(rawzip_to_io)?;
+        let (encoder, descriptor) = writer.finish().map_err(rawzip_to_io)?;
         encoder.finish()?;
-        entry.finish(output).map_err(rawzip_to_io)?;
+        entry.finish(descriptor).map_err(rawzip_to_io)?;
         Ok(())
     }
 

@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::snapshot_zip::ZipStreamSink;
-use na_nbt::{CompoundRef, ValueRef};
 
 // World folder layouts differ before/after 26.1 snapshot 6. Detect from paths instead of DataVersion.
 const DIMENSIONS_FOLDER_NAME: &str = "dimensions";
@@ -457,13 +456,13 @@ fn read_inhabited_time_ticks(chunk_nbt: &[u8]) -> u64 {
     };
     let root = doc.root();
 
-    if let Some(level) = root.get_::<na_nbt::tag::Compound>("Level") {
-        if let Some(inhabited_time) = level.get_::<na_nbt::tag::Long>(INHABITED_TIME_TAG_NAME) {
+    if let Some(level) = root.get_compound("Level") {
+        if let Some(inhabited_time) = level.get_long(INHABITED_TIME_TAG_NAME) {
             return inhabited_time.max(0) as u64;
         }
     }
 
-    if let Some(inhabited_time) = root.get_::<na_nbt::tag::Long>(INHABITED_TIME_TAG_NAME) {
+    if let Some(inhabited_time) = root.get_long(INHABITED_TIME_TAG_NAME) {
         return inhabited_time.max(0) as u64;
     }
 
