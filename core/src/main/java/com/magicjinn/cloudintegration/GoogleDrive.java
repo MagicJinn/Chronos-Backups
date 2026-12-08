@@ -320,7 +320,7 @@ public final class GoogleDrive implements CloudIntegration {
                 if (!ChronosBackupArtifacts.isChronosBackupName(name, worldName))
                     continue;
                 
-                if (Files.isRegularFile(pa) && name.endsWith(".zip")) {
+                if (Files.isRegularFile(pa) && ChronosBackupArtifacts.isArchiveFileName(name)) {
                     out.add(pa);
                 } else if (Files.isDirectory(pa)) {
                     out.add(pa);
@@ -353,7 +353,7 @@ public final class GoogleDrive implements CloudIntegration {
                 for (File f : files) {
                     String name = f.getName();
                     if (ChronosBackupArtifacts.isChronosBackupName(name, worldName)
-                            && name.endsWith(".zip"))
+                            && ChronosBackupArtifacts.isArchiveFileName(name))
                         out.put(name, new RemoteFile(f.getId(), name));
                 }
             }

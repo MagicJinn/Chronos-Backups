@@ -6,6 +6,8 @@ use std::io::{self, BufWriter, Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use crate::snapshot_archive::prefer_store;
+
 fn rawzip_to_io(err: rawzip::Error) -> io::Error {
     io::Error::new(io::ErrorKind::Other, err)
 }
@@ -57,9 +59,16 @@ impl ZipStreamSink {
         })
     }
 
-    /// Deflate `bytes` as a single zip entry at `abs_path` relative to the snapshot root.
-    pub fn add_file_deflated(&self, abs_path: &Path, bytes: &[u8]) -> io::Result<()> {
+    /// Add `bytes` as a zip entry. Blacklisted extensions are stored raw.
+    pub fn add_file_bytes(&self, abs_path: &Path, bytes: &[u8]) -> io::Result<()> {
         let name = zip_entry_name(&self.world_root, abs_path)?;
+        let store = prefer_store(abs_path);
+        let method = if store {
+            CompressionMethod::STORE
+        } else {
+            CompressionMethod::DEFLATE
+        };
+
         let mut guard = self.writer.lock().map_err(|e| {
             io::Error::new(io::ErrorKind::Other, format!("zip mutex poisoned: {e}"))
         })?;
@@ -69,22 +78,30 @@ impl ZipStreamSink {
 
         let (mut entry, config) = archive
             .new_file(name.as_str())
-            .compression_method(CompressionMethod::DEFLATE)
+            .compression_method(method)
             .last_modified(dos_nowish())
             .start()
             .map_err(rawzip_to_io)?;
 
-        let encoder = DeflateEncoder::new(&mut entry, flate2::Compression::default());
-        let mut writer = config.wrap(encoder);
-        let mut cursor = Cursor::new(bytes);
-        io::copy(&mut cursor, &mut writer)?;
-        let (encoder, descriptor) = writer.finish().map_err(rawzip_to_io)?;
-        encoder.finish()?;
-        entry.finish(descriptor).map_err(rawzip_to_io)?;
+        if store {
+            let mut writer = config.wrap(&mut entry);
+            let mut cursor = Cursor::new(bytes);
+            io::copy(&mut cursor, &mut writer)?;
+            let (_, descriptor) = writer.finish().map_err(rawzip_to_io)?;
+            entry.finish(descriptor).map_err(rawzip_to_io)?;
+        } else {
+            let encoder = DeflateEncoder::new(&mut entry, flate2::Compression::default());
+            let mut writer = config.wrap(encoder);
+            let mut cursor = Cursor::new(bytes);
+            io::copy(&mut cursor, &mut writer)?;
+            let (encoder, descriptor) = writer.finish().map_err(rawzip_to_io)?;
+            encoder.finish()?;
+            entry.finish(descriptor).map_err(rawzip_to_io)?;
+        }
         Ok(())
     }
 
-    /// Deflate an on-disk file into the zip
+    /// Add an on-disk file. Blacklisted extensions are stored raw.
     pub fn add_file_from_path(&self, abs_path: &Path) -> io::Result<()> {
         let name = zip_entry_name(&self.world_root, abs_path)?;
         let metadata = fs::metadata(abs_path)?;
@@ -94,6 +111,12 @@ impl ZipStreamSink {
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| UtcDateTime::from_unix(d.as_secs() as i64))
             .unwrap_or_else(dos_nowish);
+        let store = prefer_store(abs_path);
+        let method = if store {
+            CompressionMethod::STORE
+        } else {
+            CompressionMethod::DEFLATE
+        };
 
         let mut guard = self.writer.lock().map_err(|e| {
             io::Error::new(io::ErrorKind::Other, format!("zip mutex poisoned: {e}"))
@@ -102,20 +125,27 @@ impl ZipStreamSink {
             .as_mut()
             .ok_or_else(|| io::Error::new(io::ErrorKind::Other, "zip archive already finished"))?;
 
-        let builder = archive
+        let (mut entry, config) = archive
             .new_file(name.as_str())
-            .compression_method(CompressionMethod::DEFLATE)
-            .last_modified(modified);
-
-        let (mut entry, config) = builder.start().map_err(rawzip_to_io)?;
+            .compression_method(method)
+            .last_modified(modified)
+            .start()
+            .map_err(rawzip_to_io)?;
 
         let mut file = fs::File::open(abs_path)?;
-        let encoder = DeflateEncoder::new(&mut entry, flate2::Compression::default());
-        let mut writer = config.wrap(encoder);
-        io::copy(&mut file, &mut writer)?;
-        let (encoder, descriptor) = writer.finish().map_err(rawzip_to_io)?;
-        encoder.finish()?;
-        entry.finish(descriptor).map_err(rawzip_to_io)?;
+        if store {
+            let mut writer = config.wrap(&mut entry);
+            io::copy(&mut file, &mut writer)?;
+            let (_, descriptor) = writer.finish().map_err(rawzip_to_io)?;
+            entry.finish(descriptor).map_err(rawzip_to_io)?;
+        } else {
+            let encoder = DeflateEncoder::new(&mut entry, flate2::Compression::default());
+            let mut writer = config.wrap(encoder);
+            io::copy(&mut file, &mut writer)?;
+            let (encoder, descriptor) = writer.finish().map_err(rawzip_to_io)?;
+            encoder.finish()?;
+            entry.finish(descriptor).map_err(rawzip_to_io)?;
+        }
         Ok(())
     }
 
@@ -129,29 +159,4 @@ impl ZipStreamSink {
         }
         Ok(())
     }
-}
-
-/// Adds every regular file still under `sink.world_root` to the zip
-pub fn append_remaining_snapshot_files(
-    sink: &ZipStreamSink,
-    poll_abort: &mut impl FnMut() -> bool,
-) -> io::Result<()> {
-    let root = sink.world_root.clone();
-    let mut seen: usize = 0;
-    for entry in walkdir::WalkDir::new(&root).follow_links(false) {
-        if seen.is_multiple_of(256) && (*poll_abort)() {
-            return Err(io::Error::new(
-                io::ErrorKind::Interrupted,
-                "backup zip aborted",
-            ));
-        }
-        let entry = entry.map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
-        if !entry.file_type().is_file() {
-            continue;
-        }
-        let path = entry.path().to_path_buf();
-        sink.add_file_from_path(&path)?;
-        seen = seen.saturating_add(1);
-    }
-    Ok(())
 }

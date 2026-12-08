@@ -7,7 +7,7 @@ use std::io::{BufWriter, Error, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::snapshot_zip::ZipStreamSink;
+use crate::snapshot_archive::SnapshotArchiveSink;
 
 // World folder layouts differ before/after 26.1 snapshot 6. Detect from paths instead of DataVersion.
 const DIMENSIONS_FOLDER_NAME: &str = "dimensions";
@@ -44,7 +44,7 @@ pub fn prune_world(
     world_folder: PathBuf,
     inhabited_time_seconds_required: u64,
     max_worker_threads: usize,
-    zip_sink: Option<Arc<ZipStreamSink>>,
+    archive_sink: Option<Arc<dyn SnapshotArchiveSink>>,
     log_info: &mut dyn FnMut(&str),
 ) -> Result<(), std::io::Error> {
     if !world_folder.is_dir() {
@@ -136,7 +136,7 @@ pub fn prune_world(
                     entities_dir.as_ref(),
                     poi_dir.as_ref(),
                     inhabited_time_ticks_required,
-                    zip_sink.as_ref(),
+                    archive_sink.as_ref(),
                 )
             })
             .collect::<Vec<Result<usize, std::io::Error>>>()
@@ -160,7 +160,7 @@ fn process_region_file(
     entities_dir: &Path,
     poi_dir: &Path,
     inhabited_time_ticks_required: u64,
-    zip_sink: Option<&Arc<ZipStreamSink>>,
+    archive_sink: Option<&Arc<dyn SnapshotArchiveSink>>,
 ) -> Result<usize, std::io::Error> {
     let region_bytes = match read(region_path) {
         Ok(bytes) => bytes,
@@ -249,7 +249,7 @@ fn process_region_file(
         return Ok(0);
     }
 
-    write_mca_or_delete(region_path, kept_chunks, zip_sink)?;
+    write_mca_or_delete(region_path, kept_chunks, archive_sink)?;
 
     if let Some(region_file_name) = region_path.file_name() {
         rayon::join(
@@ -258,7 +258,7 @@ fn process_region_file(
                     entities_dir,
                     region_file_name,
                     &slots_to_clear,
-                    zip_sink,
+                    archive_sink,
                 );
             },
             || {
@@ -266,7 +266,7 @@ fn process_region_file(
                     poi_dir,
                     region_file_name,
                     &slots_to_clear,
-                    zip_sink,
+                    archive_sink,
                 );
             },
         );
@@ -301,7 +301,7 @@ fn clear_matching_slots_in_sibling_mca(
     sibling_dir: &Path,
     region_file_name: &std::ffi::OsStr,
     slots_to_clear: &[bool; REGION_SLOT_COUNT],
-    zip_sink: Option<&Arc<ZipStreamSink>>,
+    archive_sink: Option<&Arc<dyn SnapshotArchiveSink>>,
 ) {
     if !sibling_dir.is_dir() {
         return;
@@ -365,7 +365,7 @@ fn clear_matching_slots_in_sibling_mca(
         ));
     }
 
-    let _ = write_mca_or_delete(&path, kept_chunks, zip_sink);
+    let _ = write_mca_or_delete(&path, kept_chunks, archive_sink);
 }
 
 fn has_minimum_anvil_header(path: &Path) -> bool {
@@ -385,7 +385,7 @@ fn has_minimum_anvil_header(path: &Path) -> bool {
 fn write_mca_or_delete(
     path: &Path,
     chunks: Vec<KeptChunk>,
-    zip_sink: Option<&Arc<ZipStreamSink>>,
+    archive_sink: Option<&Arc<dyn SnapshotArchiveSink>>,
 ) -> Result<(), std::io::Error> {
     if chunks.is_empty() {
         if let Err(err) = fs::remove_file(path) {
@@ -407,12 +407,12 @@ fn write_mca_or_delete(
         });
     }
 
-    if let Some(sink) = zip_sink {
+    if let Some(sink) = archive_sink {
         let mut buf = Vec::new();
         writer
             .write(&mut buf)
             .map_err(|e| Error::new(ErrorKind::InvalidData, e.to_string()))?;
-        sink.add_file_deflated(path, &buf)?;
+        sink.add_file_bytes(path, &buf)?;
         if let Err(err) = fs::remove_file(path) {
             if err.kind() != ErrorKind::NotFound {
                 return Err(err);

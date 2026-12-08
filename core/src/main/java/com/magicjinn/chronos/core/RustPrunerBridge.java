@@ -56,27 +56,65 @@ public final class RustPrunerBridge {
             int spentTimeRequirementSeconds,
             int maxWorkerThreads)
             throws IOException {
+        pruneWorldToArchive(
+                worldPath,
+                zipOutputPath,
+                spentTimeRequirementSeconds,
+                maxWorkerThreads,
+                true);
+    }
+
+    static void pruneWorldToSevenZ(
+            Path worldPath,
+            Path sevenZOutputPath,
+            int spentTimeRequirementSeconds,
+            int maxWorkerThreads)
+            throws IOException {
+        pruneWorldToArchive(
+                worldPath,
+                sevenZOutputPath,
+                spentTimeRequirementSeconds,
+                maxWorkerThreads,
+                false);
+    }
+
+    private static void pruneWorldToArchive(
+            Path worldPath,
+            Path archiveOutputPath,
+            int spentTimeRequirementSeconds,
+            int maxWorkerThreads,
+            boolean zip)
+            throws IOException {
         if (worldPath == null || !Files.isDirectory(worldPath)) {
             return;
         }
-        if (zipOutputPath == null) {
-            throw new IllegalArgumentException("zipOutputPath is null");
+        if (archiveOutputPath == null) {
+            throw new IllegalArgumentException("archiveOutputPath is null");
         }
         ensureLoaded();
-        int code = pruneWorldToZipNative(
-                worldPath.toAbsolutePath().normalize().toString(),
-                zipOutputPath.toAbsolutePath().normalize().toString(),
-                spentTimeRequirementSeconds,
-                maxWorkerThreads);
+        String kind = zip ? "zip" : "7z";
+        int code = zip
+                ? pruneWorldToZipNative(
+                        worldPath.toAbsolutePath().normalize().toString(),
+                        archiveOutputPath.toAbsolutePath().normalize().toString(),
+                        spentTimeRequirementSeconds,
+                        maxWorkerThreads)
+                : pruneWorldToSevenZNative(
+                        worldPath.toAbsolutePath().normalize().toString(),
+                        archiveOutputPath.toAbsolutePath().normalize().toString(),
+                        spentTimeRequirementSeconds,
+                        maxWorkerThreads);
         if (code == 2) {
             throw new InterruptedIOException(
-                    "Chronos prune+zip aborted (shutdown, cancel, or interrupt requested).");
+                    "Chronos prune+" + kind + " aborted (shutdown, cancel, or interrupt requested).");
         }
         if (code == 4) {
-            throw new IOException("Native rust-pruner prune+zip failed to read paths from Java.");
+            throw new IOException(
+                    "Native rust-pruner prune+" + kind + " failed to read paths from Java.");
         }
         if (code != 0) {
-            throw new IOException("Native rust-pruner prune+zip failed with status code " + code);
+            throw new IOException(
+                    "Native rust-pruner prune+" + kind + " failed with status code " + code);
         }
     }
 
@@ -282,6 +320,12 @@ public final class RustPrunerBridge {
     private static native int pruneWorldToZipNative(
             String worldFolderPath,
             String zipOutputPath,
+            int spentTimeRequirementSeconds,
+            int maxWorkerThreads);
+
+    private static native int pruneWorldToSevenZNative(
+            String worldFolderPath,
+            String sevenZOutputPath,
             int spentTimeRequirementSeconds,
             int maxWorkerThreads);
 

@@ -24,8 +24,6 @@ import com.magicjinn.chronos.core.git.GitBackupEngine;
 import com.magicjinn.chronos.core.git.GitBackupRepository;
 import com.magicjinn.chronos.core.git.NativeGit;
 import com.magicjinn.cloudintegration.CloudSync;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 /**
  * Version-agnostic backup implementation.
@@ -296,7 +294,7 @@ public final class Backupper {
                 String name = p.getFileName().toString();
                 if (!ChronosBackupArtifacts.isChronosBackupName(name, worldName))
                     continue;
-                if (Files.isRegularFile(p) && name.endsWith(".zip"))
+                if (Files.isRegularFile(p) && ChronosBackupArtifacts.isArchiveFileName(name))
                     backups.add(p);
                 else if (Files.isDirectory(p))
                     backups.add(p);
@@ -531,9 +529,12 @@ public final class Backupper {
         final Path cacheSnapshotPath;
         final Path folderOutputPath;
         final String backupIdForRun = backupId;
-        if (compressionMethod == CompressionMethod.ZIP) {
+        if (compressionMethod.usesArchiveCache()) {
             cacheSnapshotPath = cacheFolder.resolve(backupId);
-            zipOutputPath = worldBackupDir.resolve(ChronosBackupArtifacts.zipFileName(backupId));
+            zipOutputPath = worldBackupDir.resolve(
+                    compressionMethod == CompressionMethod.SEVENZ
+                            ? ChronosBackupArtifacts.sevenZFileName(backupId)
+                            : ChronosBackupArtifacts.zipFileName(backupId));
             folderOutputPath = null;
         } else if (compressionMethod == CompressionMethod.GIT) {
             // Persistent per-world Git worktree (incremental commits + tags).
@@ -726,7 +727,7 @@ public final class Backupper {
 
                 run.backupFinishedSuccessfully = true;
             } else {
-                if (run.compressionMethod == CompressionMethod.ZIP) {
+                if (run.compressionMethod.usesArchiveCache()) {
                     run.context.logInfo("Chronos backups: copying world into cache (this can take a while)...");
                     assertCacheOutsideSaveContainers(run.saveContainers, layoutRootAbs, run.cacheSnapshotPath);
                     deleteDirectory(run.cacheSnapshotPath);
@@ -765,32 +766,43 @@ public final class Backupper {
                 if (shouldAbortBackupWork())
                     throw new InterruptedIOException("Backup aborted");
 
-                Path snapshotRoot = run.compressionMethod == CompressionMethod.ZIP
+                Path snapshotRoot = run.compressionMethod.usesArchiveCache()
                         ? run.cacheSnapshotPath
                         : run.folderOutputPath;
-                if (run.compressionMethod == CompressionMethod.ZIP) {
+                if (run.compressionMethod.usesArchiveCache()) {
+                    boolean sevenZ = run.compressionMethod == CompressionMethod.SEVENZ;
+                    String archiveLabel = sevenZ ? "7z" : "zip";
                     if (cfg.pruneChunks) {
                         run.context.logInfo(
-                                "Chronos backups: pruning snapshot and writing zip...");
+                                "Chronos backups: pruning snapshot and writing " + archiveLabel + "...");
                         Files.deleteIfExists(run.zipOutputPath);
                         boolean singleSaveContainer = run.saveContainers.size() == 1
                                 && SaveRootDiscovery.snapshotPathForSourceRoot(
                                         run.worldPath, run.saveContainers.get(0), snapshotRoot)
                                         .equals(snapshotRoot);
                         if (singleSaveContainer) {
-                            RustPrunerBridge.pruneWorldToZip(
-                                    snapshotRoot,
-                                    run.zipOutputPath,
-                                    cfg.pruneTimeRequirementSeconds,
-                                    pruneThreads);
+                            if (sevenZ) {
+                                RustPrunerBridge.pruneWorldToSevenZ(
+                                        snapshotRoot,
+                                        run.zipOutputPath,
+                                        cfg.pruneTimeRequirementSeconds,
+                                        pruneThreads);
+                            } else {
+                                RustPrunerBridge.pruneWorldToZip(
+                                        snapshotRoot,
+                                        run.zipOutputPath,
+                                        cfg.pruneTimeRequirementSeconds,
+                                        pruneThreads);
+                            }
                         } else {
                             pruneSnapshotSaveRoots(run, snapshotRoot);
-                            zipSnapshot(snapshotRoot, run.zipOutputPath);
+                            writeArchiveSnapshot(snapshotRoot, run.zipOutputPath, sevenZ, 0, pruneThreads);
                         }
                     } else {
                         run.context.logInfo("Chronos backups: snapshot pruning disabled by config.");
-                        run.context.logInfo("Chronos backups: writing zip archive...");
-                        zipSnapshot(run.cacheSnapshotPath, run.zipOutputPath);
+                        run.context.logInfo("Chronos backups: writing " + archiveLabel + " archive...");
+                        writeArchiveSnapshot(
+                                run.cacheSnapshotPath, run.zipOutputPath, sevenZ, 0, pruneThreads);
                     }
                 } else if (cfg.pruneChunks) {
                     run.context.logInfo("Chronos backups: pruning snapshot in backup folder...");
@@ -883,7 +895,7 @@ public final class Backupper {
                                     + run.folderOutputPath);
                     run.context.sendChat("Backup skipped: no changes since last snapshot.");
                 } else {
-                    if (run.compressionMethod == CompressionMethod.ZIP) {
+                    if (run.compressionMethod.usesArchiveCache()) {
                         run.context.logInfo(
                                 "Chronos backup completed in " + duration + ": " + run.zipOutputPath);
                     } else if (run.compressionMethod == CompressionMethod.GIT) {
@@ -909,7 +921,7 @@ public final class Backupper {
                         Files.deleteIfExists(run.zipOutputPath);
                     } catch (IOException e) {
                         run.context.logError(
-                                "Chronos backups: could not remove incomplete zip "
+                                "Chronos backups: could not remove incomplete archive "
                                         + run.zipOutputPath
                                         + ": "
                                         + e.getMessage());
@@ -1132,7 +1144,7 @@ public final class Backupper {
                     if (!ChronosBackupArtifacts.isChronosBackupName(name, worldName)) {
                         continue;
                     }
-                    if (Files.isRegularFile(p) && name.endsWith(".zip")) {
+                    if (Files.isRegularFile(p) && ChronosBackupArtifacts.isArchiveFileName(name)) {
                         backups.add(p);
                     } else if (Files.isDirectory(p)) {
                         backups.add(p);
@@ -1263,26 +1275,22 @@ public final class Backupper {
         }
     }
 
-    private static void zipSnapshot(Path snapshotPath, Path zipOutputPath) throws IOException {
-        Path zipRoot = snapshotPath.toAbsolutePath().normalize();
-        Files.deleteIfExists(zipOutputPath);
-        try (ZipOutputStream zipOutputStream = new ZipOutputStream(Files.newOutputStream(zipOutputPath))) {
-            Files.walkFileTree(
-                    zipRoot,
-                    new SimpleFileVisitor<Path>() {
-                        @Override
-                        public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                            if (shouldAbortBackupWork()) {
-                                throw new InterruptedIOException("Backup zip aborted during shutdown");
-                            }
-                            Path relative = relativizeToWorldRoot(zipRoot, file);
-                            String zipEntryName = relative.toString().replace('\\', '/');
-                            zipOutputStream.putNextEntry(new ZipEntry(zipEntryName));
-                            Files.copy(file, zipOutputStream);
-                            zipOutputStream.closeEntry();
-                            return FileVisitResult.CONTINUE;
-                        }
-                    });
+    private static void writeArchiveSnapshot(
+            Path snapshotPath,
+            Path archiveOutputPath,
+            boolean sevenZ,
+            int pruneSeconds,
+            int pruneThreads)
+            throws IOException {
+        Files.deleteIfExists(archiveOutputPath);
+        // Native pack applies the shared store-blacklist (MCA/SST/etc). pruneSeconds=0
+        // skips pruning.
+        if (sevenZ) {
+            RustPrunerBridge.pruneWorldToSevenZ(
+                    snapshotPath, archiveOutputPath, pruneSeconds, pruneThreads);
+        } else {
+            RustPrunerBridge.pruneWorldToZip(
+                    snapshotPath, archiveOutputPath, pruneSeconds, pruneThreads);
         }
     }
 

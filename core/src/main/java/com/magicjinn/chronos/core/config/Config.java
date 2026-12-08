@@ -394,7 +394,10 @@ public final class Config {
         return Collections.unmodifiableList(new ArrayList<String>(src));
     }
 
-    /** Compression / storage method used for backups ({@code zip}, {@code none}, or {@code git}). */
+    /**
+     * Compression / storage method used for backups ({@code zip}, {@code 7z},
+     * {@code none}, or {@code git}).
+     */
     public static CompressionMethod getCompressionMethod() {
         return live().compressionMethod;
     }

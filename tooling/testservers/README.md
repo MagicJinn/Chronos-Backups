@@ -7,7 +7,7 @@ Docker integration tests are driven by **run profiles** (ordered chains) of **te
 | Path | Role |
 |------|------|
 | `markers/` | Reusable log substring libraries |
-| `sets/` | One test set per file (`smoke-zip`, `git-mode`, …) |
+| `sets/` | One test set per file (`smoke-zip`, `smoke-7z`, `git-mode`, …) |
 | `profiles/` | Ordered test sets + session policy |
 
 ## CLI
@@ -17,5 +17,5 @@ Docker integration tests are driven by **run profiles** (ordered chains) of **te
 ./gradlew testServers "-Pchronos.testServers.args=--profile smoke-only --only fabric-1.21.4"
 ```
 
-- **`default`**: `smoke-zip` then `git-mode` on the same server session.
+- **`default`**: `smoke-zip`, then `smoke-7z`, then `git-mode` on the same server session.
 - **`smoke-only`**: zip speedtest only (legacy-style single test set).

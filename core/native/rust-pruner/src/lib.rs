@@ -2,11 +2,13 @@
 //! Smart stuff we do here:
 //! Use mca and na_nbt for maximum performance
 //! Copy files in parallel using rayon
-//! Zip the snapshot using rawzip, and instead of writing back to disk (cache) we stream the pruned files directly into the zip
+//! Archive the snapshot using rawzip / sevenz-turbo, streaming pruned files directly into the archive
 
 mod git_backup;
 mod jni_log;
 mod pruner;
+mod snapshot_7z;
+mod snapshot_archive;
 mod snapshot_zip;
 mod source_hash;
 mod world_copy;
@@ -18,7 +20,6 @@ use crate::jni_log::{log_error, log_info};
 use std::io::ErrorKind;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use jni::objects::{JClass, JIntArray, JObjectArray, JStaticMethodID, JString};
 use jni::signature::{Primitive, ReturnType};
@@ -51,9 +52,15 @@ where
     )
 }
 
-fn prune_world_to_zip_impl(
+enum ArchiveKind {
+    Zip,
+    SevenZ,
+}
+
+fn prune_world_to_archive_impl(
     world_folder: PathBuf,
-    zip_path: PathBuf,
+    archive_path: PathBuf,
+    kind: ArchiveKind,
     inhabited_time_seconds_required: u64,
     max_worker_threads: usize,
     env: &mut JNIEnv,
@@ -61,11 +68,27 @@ fn prune_world_to_zip_impl(
     poll_mid: JStaticMethodID,
 ) -> jint {
     let run_prune = inhabited_time_seconds_required > 0;
+    let label = match kind {
+        ArchiveKind::Zip => "zip",
+        ArchiveKind::SevenZ => "7z",
+    };
 
-    let sink = match snapshot_zip::ZipStreamSink::create(world_folder.clone(), zip_path) {
-        Ok(s) => Arc::new(s),
+    let sink = match kind {
+        ArchiveKind::Zip => {
+            snapshot_archive::create_zip_sink(world_folder.clone(), archive_path)
+        }
+        ArchiveKind::SevenZ => {
+            snapshot_archive::create_sevenz_sink(world_folder.clone(), archive_path)
+        }
+    };
+    let sink = match sink {
+        Ok(s) => s,
         Err(err) => {
-            log_error(env, clazz, &format!("Chronos backups: failed to create zip output: {err}"));
+            log_error(
+                env,
+                clazz,
+                &format!("Chronos backups: failed to create {label} output: {err}"),
+            );
             return 1;
         }
     };
@@ -98,22 +121,32 @@ fn prune_world_to_zip_impl(
         }
     };
 
-    if let Err(err) =
-        snapshot_zip::append_remaining_snapshot_files(sink.as_ref(), &mut poll_abort)
-    {
+    if let Err(err) = snapshot_archive::append_remaining_snapshot_files(
+        sink.as_ref(),
+        &world_folder,
+        &mut poll_abort,
+    ) {
         if err.kind() == ErrorKind::Interrupted {
             return 2;
         }
-        log_error(env, clazz, &format!("Chronos backups: failed to zip snapshot remainder: {err}"));
+        log_error(
+            env,
+            clazz,
+            &format!("Chronos backups: failed to {label} snapshot remainder: {err}"),
+        );
         return 1;
     }
 
     if let Err(err) = sink.as_ref().finish() {
-        log_error(env, clazz, &format!("Chronos backups: failed to finalize zip archive: {err}"));
+        log_error(
+            env,
+            clazz,
+            &format!("Chronos backups: failed to finalize {label} archive: {err}"),
+        );
         return 1;
     }
 
-    return 0
+    0
 }
 
 #[unsafe(no_mangle)]
@@ -228,9 +261,10 @@ pub extern "system" fn Java_com_magicjinn_chronos_core_RustPrunerBridge_pruneWor
             }
         };
 
-        prune_world_to_zip_impl(
+        prune_world_to_archive_impl(
             PathBuf::from(world_folder_str),
             PathBuf::from(zip_path_str),
+            ArchiveKind::Zip,
             seconds,
             threads,
             &mut env,
@@ -243,6 +277,77 @@ pub extern "system" fn Java_com_magicjinn_chronos_core_RustPrunerBridge_pruneWor
         Ok(code) => code,
         Err(_) => {
             let _ = env.throw_new("java/lang/RuntimeException", "rust-pruner prune+zip panicked");
+            3
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_magicjinn_chronos_core_RustPrunerBridge_pruneWorldToSevenZNative(
+    mut env: JNIEnv,
+    _class: JClass,
+    world_folder: JString,
+    sevenz_path: JString,
+    inhabited_time_seconds_required: jint,
+    max_worker_threads: jint,
+) -> jint {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let world_folder_str = match env.get_string(&world_folder) {
+            Ok(s) => s.to_string_lossy().into_owned(),
+            Err(err) => {
+                eprintln!("Error: failed to decode world path from Java: {err}");
+                return 4;
+            }
+        };
+        let sevenz_path_str = match env.get_string(&sevenz_path) {
+            Ok(s) => s.to_string_lossy().into_owned(),
+            Err(err) => {
+                eprintln!("Error: failed to decode 7z path from Java: {err}");
+                return 4;
+            }
+        };
+        let seconds = if inhabited_time_seconds_required < 0 {
+            0
+        } else {
+            inhabited_time_seconds_required as u64
+        };
+        let threads = if max_worker_threads <= 0 {
+            0
+        } else {
+            max_worker_threads as usize
+        };
+
+        let clazz = match env.find_class("com/magicjinn/chronos/core/RustPrunerBridge") {
+            Ok(c) => c,
+            Err(err) => {
+                eprintln!("Error: find_class RustPrunerBridge: {err}");
+                return 4;
+            }
+        };
+        let poll_mid = match env.get_static_method_id(&clazz, "pollAbortCopy", "()Z") {
+            Ok(m) => m,
+            Err(err) => {
+                eprintln!("Error: get_static_method_id pollAbortCopy: {err}");
+                return 4;
+            }
+        };
+
+        prune_world_to_archive_impl(
+            PathBuf::from(world_folder_str),
+            PathBuf::from(sevenz_path_str),
+            ArchiveKind::SevenZ,
+            seconds,
+            threads,
+            &mut env,
+            &clazz,
+            poll_mid,
+        )
+    }));
+
+    match result {
+        Ok(code) => code,
+        Err(_) => {
+            let _ = env.throw_new("java/lang/RuntimeException", "rust-pruner prune+7z panicked");
             3
         }
     }

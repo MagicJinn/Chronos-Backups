@@ -26,9 +26,12 @@ public final class ChronosBackupArtifacts {
     private static final DateTimeFormatter TIMESTAMP_FORMAT =
             DateTimeFormatter.ofPattern(TIMESTAMP_PATTERN);
 
-    /** Matches {@link #TIMESTAMP_FORMAT} output, optional {@code .zip}. */
+    /**
+     * Matches {@link #TIMESTAMP_FORMAT} output, optional {@code .zip} /
+     * {@code .7z}.
+     */
     private static final Pattern TIMESTAMP_SUFFIX = Pattern.compile(
-            "(\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}\\.\\d{3})(\\.zip)?$");
+            "(\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}\\.\\d{3})(\\.(?:zip|7z))?$");
 
     /** Default backups folder name */
     public static final String DEFAULT_BACKUP_FOLDER_NAME = "backups";
@@ -148,8 +151,9 @@ public final class ChronosBackupArtifacts {
     }
 
     /**
-     * {@code {sanitizedWorld}-{timestamp}} with no {@code .zip} suffix.
-     * Use {@link #zipFileName(String)} when storing a zip.
+     * {@code {sanitizedWorld}-{timestamp}} with no archive suffix.
+     * Use {@link #zipFileName(String)} / {@link #sevenZFileName(String)} when
+     * storing an archive.
      */
     public static String newBackupId(String worldName, LocalDateTime when) {
         return sanitizeWorldDirName(worldName) + "-" + TIMESTAMP_FORMAT.format(when);
@@ -160,9 +164,25 @@ public final class ChronosBackupArtifacts {
         return backupId + ".zip";
     }
 
+    /** 7z artifact filename for a backup id from {@link #newBackupId}. */
+    public static String sevenZFileName(String backupId) {
+        return backupId + ".7z";
+    }
+
     /**
-     * Whether {@code name} is a Chronos zip or folder backup for {@code worldName}.
-     * Requires {@code {sanitizedWorld}-{timestamp}(.zip)?}, matching {@link #newBackupId}.
+     * Whether {@code name} is a Chronos {@code .zip} or {@code .7z} archive file.
+     */
+    public static boolean isArchiveFileName(String name) {
+        if (name == null)
+            return false;
+        return name.endsWith(".zip") || name.endsWith(".7z");
+    }
+
+    /**
+     * Whether {@code name} is a Chronos zip/7z or folder backup for
+     * {@code worldName}.
+     * Requires {@code {sanitizedWorld}-{timestamp}(.(zip|7z))?}, matching
+     * {@link #newBackupId}.
      */
     public static boolean isChronosBackupName(String name, String worldName) {
         if (name == null || name.isEmpty() || name.startsWith(".") || worldName == null) {
@@ -176,12 +196,12 @@ public final class ChronosBackupArtifacts {
     }
 
     /**
-     * Canonical stored name for an artifact. Local zips keep their filename.
+     * Canonical stored name for an artifact. Local archives keep their filename.
      * Folder backups are stored as {@code {folderName}.zip} (e.g. on Drive).
      */
     public static String remoteFileName(Path localArtifact) {
         String name = localArtifact.getFileName().toString();
-        if (Files.isDirectory(localArtifact) && !name.endsWith(".zip")) {
+        if (Files.isDirectory(localArtifact) && !isArchiveFileName(name)) {
             return zipFileName(name);
         }
         return name;

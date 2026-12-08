@@ -1,0 +1,66 @@
+{
+  "id": "smoke-7z",
+  "title": "7z compression speedtest after reload",
+  "skipBootstrapWhenWarm": true,
+  "bootstrap": {
+    "abortMarkerGroups": ["fatal", "setupFatal"]
+  },
+  "stages": [
+    {
+      "id": "enable-7z",
+      "actions": [
+        {
+          "patchChronosToml": {
+            "compressionMethod": "7z",
+            "scheduleBackups": false
+          }
+        },
+        { "delayMs": 500 },
+        { "console": "chronos reload" }
+      ],
+      "completeWhen": {
+        "anyLogContains": [
+          "Reloaded chronos.toml.",
+          "Forced reload of chronos.toml."
+        ]
+      },
+      "successWhen": {
+        "not": {
+          "anyLogContains": ["Could not reload chronos.toml"]
+        }
+      },
+      "failureWhen": {
+        "anyLogContains": ["Could not reload chronos.toml"]
+      }
+    },
+    {
+      "id": "7z-speedtest",
+      "actions": [
+        { "delayMs": 3000 },
+        { "console": "chronos speedtest 6" }
+      ],
+      "completeWhen": {
+        "anyLogContains": ["Speedtest finished"]
+      },
+      "successWhen": {
+        "all": [
+          { "anyLogContains": ["Speedtest finished"] },
+          {
+            "not": {
+              "anyMarkerGroups": ["speedtestNoBackups"]
+            }
+          }
+        ]
+      },
+      "failureWhen": {
+        "anyMarkerGroups": ["backupFailed"]
+      },
+      "warnWhen": {
+        "anyMarkerGroups": ["worry"]
+      }
+    }
+  ],
+  "teardown": {
+    "stopServer": false
+  }
+}
