@@ -12,8 +12,9 @@ import net.minecraft.network.chat.TextComponent;
 final class FabricCommandRegistrar implements ShellCommandRegistrar {
     @Override
     public void register(Object registrationContext) {
+            // false = dedicated + integrated. true would hide /chronos in singleplayer.
             CommandRegistry.INSTANCE.register(
-                            true,
+                            false,
                             dispatcher -> ChronosBrigadier.register(
                         dispatcher,
                         FabricMojmapBrigadierHooks.hooks(

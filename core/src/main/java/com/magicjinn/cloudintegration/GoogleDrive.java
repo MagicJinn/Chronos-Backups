@@ -41,6 +41,7 @@ import com.google.api.services.drive.DriveScopes;
 import com.google.api.services.drive.model.File;
 import com.google.api.services.drive.model.FileList;
 import com.magicjinn.chronos.core.BackupRuntimeContext;
+import com.magicjinn.chronos.core.Backupper;
 import com.magicjinn.chronos.core.ChronosBackupArtifacts;
 import com.magicjinn.chronos.core.ChronosLogger;
 import com.magicjinn.chronos.core.Core;
@@ -171,7 +172,8 @@ public final class GoogleDrive implements CloudIntegration {
         }
 
         String rootFolderId = findOrCreateFolder(null, REMOTE_ROOT_FOLDER_NAME);
-        int maxStored = Config.live().maxStoredBackupsRemote;
+        int maxStoredRemote = Config.live().maxStoredBackupsRemote;
+        int maxStoredLocal = Config.live().maxStoredBackups;
         boolean shouldKeepLocal = Config.live().shouldKeepLocalBackups;
 
         try (DirectoryStream<Path> worlds = Files.newDirectoryStream(backupRoot)) {
@@ -184,7 +186,10 @@ public final class GoogleDrive implements CloudIntegration {
                 if (ChronosBackupArtifacts.isBackupMetaFolderName(worldName))
                     continue;
 
-                syncWorld(worldDir, worldName, rootFolderId, maxStored, shouldKeepLocal);
+                syncWorld(worldDir, worldName, rootFolderId, maxStoredRemote, shouldKeepLocal);
+                // Local retention runs after upload catch-up so we never delete
+                // an artifact that still needed to reach Drive.
+                Backupper.trimOldBackupsAfterNewSuccess(worldDir, maxStoredLocal, null);
             }
         }
     }
@@ -196,8 +201,9 @@ public final class GoogleDrive implements CloudIntegration {
             String rootFolderId,
             int maxStored,
             boolean keepLocal) throws IOException {
+        boolean gitWorktree = Files.isDirectory(worldDir.resolve(".git"));
         List<Path> localBackups = listLocalChronosBackups(worldDir, worldName);
-        if (localBackups.isEmpty() && maxStored < 1)
+        if (localBackups.isEmpty() && !gitWorktree && maxStored < 1)
             return;
 
         String remoteWorldFolder = CloudBackupAlias.remoteFolderName(worldName);
@@ -223,9 +229,62 @@ public final class GoogleDrive implements CloudIntegration {
                 trimRemoteToAtMost(remoteByName, maxStored);
         }
 
+        // Git: one stable Drive object for the whole repo, replaced every sync.
+        // Local worktree is never deleted by cloud sync. Not counted in maxStored.
+        if (gitWorktree) {
+            checkCancelled();
+            replaceRemoteGitRepo(worldDir, worldName, worldFolderId);
+        }
+
         // Cap remotes even when nothing new uploaded (e.g. maxStored lowered).
         if (maxStored >= 1)
             trimRemoteToAtMost(remoteByName, maxStored);
+    }
+
+    /**
+     * Zips {@code worktree} (including {@code .git}) and uploads it as
+     * {@link ChronosBackupArtifacts#remoteGitRepoFileName}, deleting any prior
+     * copy with that name first.
+     */
+    private void replaceRemoteGitRepo(Path worktree, String worldName, String worldFolderId)
+            throws IOException {
+        String remoteName = ChronosBackupArtifacts.remoteGitRepoFileName(worldName);
+        RemoteFile existing = findRemoteFileByName(worldFolderId, remoteName);
+        if (existing != null) {
+            ChronosLogger.info("Google Drive sync: replacing git repo mirror " + remoteName + "...");
+            drive.files().delete(existing.id).execute();
+        } else {
+            ChronosLogger.info("Google Drive sync: uploading git repo mirror " + remoteName + "...");
+        }
+        // Empty map: git mirror is not part of timestamp retention.
+        uploadLocalBackup(worktree, remoteName, worldFolderId, new HashMap<String, RemoteFile>());
+    }
+
+    private RemoteFile findRemoteFileByName(String parentId, String exactName) throws IOException {
+        String pageToken = null;
+        do {
+            checkCancelled();
+            FileList result = drive.files()
+                    .list()
+                    .setQ("'"
+                            + escapeDriveQuery(parentId)
+                            + "' in parents and trashed = false and name = '"
+                            + escapeDriveQuery(exactName)
+                            + "' and mimeType != '"
+                            + FOLDER_MIME
+                            + "'")
+                    .setSpaces("drive")
+                    .setFields("nextPageToken, files(id, name)")
+                    .setPageToken(pageToken)
+                    .execute();
+            List<File> files = result.getFiles();
+            if (files != null && !files.isEmpty()) {
+                File f = files.get(0);
+                return new RemoteFile(f.getId(), f.getName());
+            }
+            pageToken = result.getNextPageToken();
+        } while (pageToken != null);
+        return null;
     }
 
     /** Deletes oldest Chronos remotes until {@code remoteByName.size() <= maxCount}. */
@@ -258,28 +317,37 @@ public final class GoogleDrive implements CloudIntegration {
                 return;
             }
 
-            long bytes = Files.size(uploadFile);
-            ChronosLogger.info("Google Drive uploading " + remoteName + " (" + bytes + " bytes)...");
-
-            File meta = new File()
-                    .setName(remoteName)
-                    .setParents(Collections.singletonList(worldFolderId));
-
-            FileContent content = new FileContent("application/zip", uploadFile.toFile());
-            Drive.Files.Create create = drive.files()
-                    .create(meta, content)
-                    .setFields("id, name");
-            MediaHttpUploader uploader = create.getMediaHttpUploader();
-            uploader.setDirectUploadEnabled(false);
-            uploader.setChunkSize(UPLOAD_CHUNK_SIZE);
-            File created = create.execute();
-
-            remoteByName.put(remoteName, new RemoteFile(created.getId(), remoteName));
-            ChronosLogger.info("Google Drive uploaded " + remoteName);
+            putRemoteBackupFile(uploadFile, remoteName, worldFolderId, remoteByName);
         } finally {
             if (tempZip != null)
                 Files.deleteIfExists(tempZip);
         }
+    }
+
+    private void putRemoteBackupFile(
+            Path uploadFile,
+            String remoteName,
+            String worldFolderId,
+            Map<String, RemoteFile> remoteByName) throws IOException {
+        long bytes = Files.size(uploadFile);
+        ChronosLogger.info("Google Drive uploading " + remoteName + " (" + bytes + " bytes)...");
+
+        File meta = new File()
+                .setName(remoteName)
+                .setParents(Collections.singletonList(worldFolderId));
+
+        String mime = ChronosBackupArtifacts.archiveUploadMimeType(remoteName);
+        FileContent content = new FileContent(mime, uploadFile.toFile());
+        Drive.Files.Create create = drive.files()
+                .create(meta, content)
+                .setFields("id, name");
+        MediaHttpUploader uploader = create.getMediaHttpUploader();
+        uploader.setDirectUploadEnabled(false);
+        uploader.setChunkSize(UPLOAD_CHUNK_SIZE);
+        File created = create.execute();
+
+        remoteByName.put(remoteName, new RemoteFile(created.getId(), remoteName));
+        ChronosLogger.info("Google Drive uploaded " + remoteName);
     }
 
     private void deleteLocalBackup(Path local) throws IOException {

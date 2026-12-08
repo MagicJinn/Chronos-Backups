@@ -182,16 +182,26 @@ public final class ChronosBackupArtifacts {
      * Whether {@code name} is a Chronos zip/7z or folder backup for
      * {@code worldName}.
      * Requires {@code {sanitizedWorld}-{timestamp}(.(zip|7z))?}, matching
-     * {@link #newBackupId}.
+     * {@link #newBackupId}. Also accepts git tags, which replace spaces with
+     * {@code _} ({@code My World} > {@code My_World-...}).
      */
     public static boolean isChronosBackupName(String name, String worldName) {
         if (name == null || name.isEmpty() || name.startsWith(".") || worldName == null) {
             return false;
         }
-        String prefix = sanitizeWorldDirName(worldName) + "-";
-        if (!name.startsWith(prefix)) {
+        String sanitized = sanitizeWorldDirName(worldName);
+        if (matchesWorldPrefixAndTimestamp(name, sanitized))
+            return true;
+
+        // Git tags use tagNameForBackupId (spaces > underscores).
+        String tagWorld = sanitized.replace(' ', '_');
+        return !tagWorld.equals(sanitized) && matchesWorldPrefixAndTimestamp(name, tagWorld);
+    }
+
+    private static boolean matchesWorldPrefixAndTimestamp(String name, String worldDirName) {
+        String prefix = worldDirName + "-";
+        if (!name.startsWith(prefix))
             return false;
-        }
         return TIMESTAMP_SUFFIX.matcher(name).find();
     }
 
@@ -205,6 +215,31 @@ public final class ChronosBackupArtifacts {
             return zipFileName(name);
         }
         return name;
+    }
+
+    /**
+     * Stable Drive object name for the single git-repo mirror of a world.
+     * Replaced on each sync ({@code {sanitizedWorld}-git.zip}).
+     */
+    public static String remoteGitRepoFileName(String worldName) {
+        return sanitizeWorldDirName(worldName) + "-git.zip";
+    }
+
+    /**
+     * Whether {@code name} is the stable git-repo Drive mirror for
+     * {@code worldName}.
+     */
+    public static boolean isRemoteGitRepoName(String name, String worldName) {
+        if (name == null || worldName == null)
+            return false;
+        return remoteGitRepoFileName(worldName).equals(name);
+    }
+
+    /** MIME type for a local archive upload ({@code .7z} vs zip/folder staging). */
+    public static String archiveUploadMimeType(String fileName) {
+        if (fileName != null && fileName.endsWith(".7z"))
+            return "application/x-7z-compressed";
+        return "application/zip";
     }
 
     /**
