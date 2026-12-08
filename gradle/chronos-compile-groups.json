@@ -446,34 +446,36 @@
     },
     {
       "id": "minecraft_26",
-      "description": "Fabric, NeoForge, and Paper plugin jars (Paper/Spigot/Purpur/Bukkit/Folia) for Minecraft 26.1-26.3 (same Mojmap shells).",
+      "description": "Fabric, NeoForge, and Paper plugin jars (Paper/Spigot/Purpur/Bukkit/Folia) for Minecraft 26.1-26.4 Fabric/NeoForge and 26.1-26.3 plugins (same Mojmap shells).",
       "jarTargetLabel": "26.x",
       "minecraftVersionPrefixes": [
         "26.1",
         "26.2",
-        "26.3"
+        "26.3",
+        "26.4"
       ],
       "fabricConfig": {
-        "referenceMinecraft": "26.3",
-        "fabricLoader": "0.19.5",
-        "fabricApi": "0.160.5+26.3",
-        "minecraftDep": ">=26.1 <26.4",
+        "referenceMinecraft": "26.4",
+        "fabricLoader": "0.20.1",
+        "fabricApi": "0.169.2+26.4",
+        "minecraftDep": ">=26.1 <26.5",
         "archiveVersionTag": "26.x",
         "supportedVersions": [
           "26.1.0",
           "26.1.1",
           "26.1.2",
           "26.2",
-          "26.3"
+          "26.3",
+          "26.4"
         ],
         "loaderKeys": [
           "FABRIC"
         ]
       },
       "neoForgeConfig": {
-        "referenceMinecraft": "26.3",
-        "neoForge": "26.3.0.1-beta",
-        "minecraftRange": "[26.1,26.4)",
+        "referenceMinecraft": "26.4",
+        "neoForge": "26.4.0.0-beta",
+        "minecraftRange": "[26.1,26.5)",
         "archiveVersionTag": "26.x",
         "neoForgeVersionOverrides": {
           "26.1.0": "beta",
@@ -484,7 +486,8 @@
           "26.1.1",
           "26.1.2",
           "26.2",
-          "26.3"
+          "26.3",
+          "26.4"
         ],
         "loaderKeys": [
           "NEOFORGE"

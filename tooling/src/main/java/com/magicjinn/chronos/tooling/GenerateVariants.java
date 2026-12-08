@@ -163,6 +163,7 @@ public final class GenerateVariants {
                         : "options.compilerArgs.addAll(listOf(\"--release\", \"" + neoJava.compileRelease() + "\"))");
         putNeoForgeShellSourceLines(neoValues, mc, loaderConfig);
         putMojmapSourceDirLines(neoValues, mc);
+        neoValues.put("neoShellMessengerCompatKts", neoShellMessengerCompatKts(mc));
         write(dir.resolve("build.gradle.kts"), renderTemplate("neoBuildGradleKts", neoValues));
 
         Path meta = dir.resolve("src/main/resources/META-INF");
@@ -601,6 +602,9 @@ public final class GenerateVariants {
      * {@link #fabricShellMessengerCompat118()} for 1.18 only.
      */
     private static String fabricShellMessengerCompatBlock(String mc) {
+        if (isYearMinorMc(mc)) {
+            return fabricShellMessengerCompat26_4();
+        }
         try {
             String[] p = mc.split("\\.");
             if (p.length >= 2 && "1".equals(p[0])) {
@@ -640,6 +644,31 @@ public final class GenerateVariants {
                 sourceSets.main.java.srcDir(rootProject.file('shell-mojmap/v1_18/src/main/java'))
                 """
                 .stripLeading();
+    }
+
+    /** Minecraft 26.4+ ({@code Commands#getDispatcher()} removed). */
+    private static String fabricShellMessengerCompat26_4() {
+        return """
+                sourceSets.main.java.exclude { details ->
+                    details.file.absolutePath.replace(java.io.File.separator, '/').contains('shell-mojmap/common/src/main/java')
+                            && details.name == 'MojmapShellMessenger.java'
+                }
+                sourceSets.main.java.srcDir(rootProject.file('shell-mojmap/v26_4/src/main/java'))
+                """
+                .stripLeading();
+    }
+
+    private static String neoShellMessengerCompatKts(String mc) {
+        if (!isYearMinorMc(mc)) {
+            return "";
+        }
+        return """
+                java.exclude { details ->
+                    val path = details.file.absolutePath.replace("\\\\", "/")
+                    path.contains("shell-mojmap/common/src/main/java") && details.name == "MojmapShellMessenger.java"
+                }
+                java.srcDir(rootProject.file("shell-mojmap/v26_4/src/main/java"))
+                """;
     }
 
     /**
