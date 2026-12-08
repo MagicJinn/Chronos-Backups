@@ -81,9 +81,13 @@ class ChronosBackupArtifactsTest {
         assertTrue(ChronosBackupArtifacts.isChronosBackupName(
                 "world-2026-07-18_12-00-00.123.zip", "world"));
         assertTrue(ChronosBackupArtifacts.isChronosBackupName(
+                        "world-2026-07-18_12-00-00.123.7z", "world"));
+        assertTrue(ChronosBackupArtifacts.isChronosBackupName(
                 "world-2026-07-18_12-00-00.123", "world"));
         assertTrue(ChronosBackupArtifacts.isChronosBackupName(
                 "My World-2026-07-18_12-00-00.123.zip", "My World"));
+        assertTrue(ChronosBackupArtifacts.isArchiveFileName(
+                        ChronosBackupArtifacts.sevenZFileName("world-2026-07-18_12-00-00.123")));
     }
 
     @Test

@@ -50,6 +50,7 @@ public final class ModConfig {
     /**
      * {@code zip}: copy to cache then write a {@code .zip} in the world's backup
      * subdirectory.
+     * {@code 7z}/{@code 7zip}: same as zip but writes a {@code .7z} archive.
      * {@code none}: copy the world tree directly into a folder named like the zip
      * basename (no cache, no archive).
      * {@code git}: incremental Git repository under the world backup folder

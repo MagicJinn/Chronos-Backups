@@ -122,8 +122,8 @@ The mod's configuration is stored in the `config/chronos.toml` file. This file i
 - `pruneMaxWorkerThreads`: Maximum worker threads for pruning. 0 (or less) means "auto" (pruner picks a sensible default).
 - `scheduleBackups`: Whether to run backups on a timer.
 - `backupIntervalSeconds`: Seconds between automatic backup runs.
-- `maxStoredBackups`: Maximum backups kept per world for zip/none. One number applies to both local disk and remote (cloud). Two numbers separated by a comma set them separately (`"5, 10"` keeps 5 locally and 10 remotely). After a successful backup, oldest backups are trimmed to their caps. **Not enforced in git mode**. Recommended value: 5. Values lower than 3 can be used to save space, but risks serious data loss if a catastrophic error occurs. Values below 1 disable automatic removal for that side.
-- `compressionMethod`: How backups are stored. Accepts `"zip"` (default), `"none"` (uncompressed folder), or `"git"` (incremental Git repo under the world backup folder, openable in Git clients/CLI). Git mode probes for native `git` on PATH and prefers it. Otherwise it uses bundled gitoxide. Use `/chronos export <tag>` to export a git snapshot.
+- `maxStoredBackups`: Maximum backups kept per world for zip/7z/none. One number applies to both local disk and remote (cloud). Two numbers separated by a comma set them separately (`"5, 10"` keeps 5 locally and 10 remotely). After a successful backup, oldest backups are trimmed to their caps. **Not enforced in git mode**. Recommended value: 5. Values lower than 3 can be used to save space, but risks serious data loss if a catastrophic error occurs. Values below 1 disable automatic removal for that side.
+- `compressionMethod`: How backups are stored. Accepts `"zip"` (default), `"7z"` / `"7zip"` (LZMA2 `.7z` via rust-pruner), `"none"` (uncompressed folder), or `"git"` (incremental Git repo under the world backup folder, openable in Git clients/CLI). Git mode probes for native `git` on PATH and prefers it. Otherwise it uses bundled gitoxide. Use `/chronos export <tag>` to export a git snapshot.
 - `allowNativeGit`: When `true` (default), git-mode may use native `git` on PATH. Set to `false` to force bundled gitoxide.
 - `googleDriveEnabled`: Enable Google Drive as a cloud sync destination (see [Cloud sync](#cloud-sync)).
 - `shouldKeepLocalBackups`: When `true`, keep local backups after a successful cloud upload. When `false`, delete each local backup once it has been uploaded.
@@ -162,7 +162,7 @@ rustup toolchain install nightly
 
 ### Rust native library
 
-Chronos Backups bundles a custom built native Rust pruning library, which in turn makes use of [mca](https://github.com/VilleOlof/mca) and [na_nbt](https://docs.rs/na_nbt) for maximum performance. This is automatically built and bundled with the mod during normal Gradle builds, or can be built manually through `buildRust` for verification. By default, due to platform constraints, local development builds compile and stage only the current host OS/arch native target. In GitHub Actions, Chronos builds rust-pruner on Linux (x86_64 and aarch64), Windows (x86_64 and aarch64), and macOS runners, then merges those artifacts before `buildAll`, so the produced jars include all supported native platforms. This means that local builds:
+Chronos Backups bundles a custom built native Rust pruning library, which in turn makes use of [mca](https://github.com/VilleOlof/mca), [na_nbt](https://docs.rs/na_nbt), [rawzip](https://crates.io/crates/rawzip), and [sevenz-turbo](https://crates.io/crates/sevenz-turbo) for maximum performance. This is automatically built and bundled with the mod during normal Gradle builds, or can be built manually through `buildRust` for verification. By default, due to platform constraints, local development builds compile and stage only the current host OS/arch native target. In GitHub Actions, Chronos builds rust-pruner on Linux (x86_64 and aarch64), Windows (x86_64 and aarch64), and macOS runners, then merges those artifacts before `buildAll`, so the produced jars include all supported native platforms. This means that local builds:
 
 - are intended for development on the current machine only, and should not be released through release channels, or even shared with other developers or users (to avoid confusion).
 - cannot be used on a non-native platform unless you add extra targets or use merged CI artifacts.
@@ -219,9 +219,9 @@ All commands should be run from the repository root. The Gradle project provides
 
 testServers is a utility that uses Docker and the `itzg/minecraft-server` image to run integration tests for every supported loader/version combination. It first creates a Rust build environment in Docker and uses cargo-zigbuild to compile the rust-pruner library for linux-x86_64. It then builds all JARs with the native library included.
 
-Once the artifacts are built, testServers starts a Dockerized Minecraft server for each supported loader/version combination and runs a **run profile** from `tooling/testservers/profiles/`. Profiles chain **test sets** (multi-stage scripts in `tooling/testservers/sets/`) in one session per target so additional checks (for example git-mode after zip smoke) do not add another cold boot. See `tooling/testservers/README.md`.
+Once the artifacts are built, testServers starts a Dockerized Minecraft server for each supported loader/version combination and runs a **run profile** from `tooling/testservers/profiles/`. Profiles chain **test sets** (multi-stage scripts in `tooling/testservers/sets/`) in one session per target so additional checks (for example 7z and git-mode after zip smoke) do not add another cold boot. See `tooling/testservers/README.md`.
 
-The default profile runs a zip speedtest, switches to `compressionMethod = "git"` via `/chronos reload`, and runs a git-mode speedtest on the same JVM.
+The default profile runs a zip speedtest, switches to `compressionMethod = "7z"` then `"git"` via `/chronos reload`, and runs a speedtest for each on the same JVM.
 
 To run one or a few targets instead of the full matrix, pass `-Pchronos.testServers.args` with `--only` (repeatable). Targets use the form `loader-version`, with dots or underscores in the version (e.g. `fabric-1.14.4`, `forge-1_14_4`). These match the Docker container id suffix (`chronos-fabric-1_14_4`).
 

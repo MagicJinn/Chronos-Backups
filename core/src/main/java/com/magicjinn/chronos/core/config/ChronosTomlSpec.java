@@ -83,8 +83,9 @@ public final class ChronosTomlSpec {
                     "# Recommended value: 5. Values lower than 3 save space but risk losing older restore points.",
                     "# Values below 1 disable automatic removal for that side."),
             compressionMethod(
-                    "# Snapshot storage: \"zip\", \"none\", or \"git\".",
+                    "# Snapshot storage: \"zip\", \"7z\" (or \"7zip\"), \"none\", or \"git\".",
                     "# \"zip\": writes a compressed .zip per backup.",
+                    "# \"7z\": writes a compressed .7z per backup (LZMA2).",
                     "# \"none\": stores an uncompressed folder per backup.",
                     "# \"git\": instead of multiple loose backups, keeps an incremental Git repo for Git based backups,",
                     "# which can be managed by git (cli) and Git-clients like Github Desktop.",
@@ -414,7 +415,7 @@ public final class ChronosTomlSpec {
             public void render(List<String> lines, ModConfig config) {
                 addComments(lines, comments);
                 lines.add(KEY_COMPRESSION_METHOD + " = "
-                        + tomlStringLiteral(config.compressionMethod.name().toLowerCase()));
+                        + tomlStringLiteral(config.compressionMethod.toTomlValue()));
             }
 
             @Override
