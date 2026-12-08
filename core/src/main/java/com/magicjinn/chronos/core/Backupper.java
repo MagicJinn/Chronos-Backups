@@ -368,8 +368,10 @@ public final class Backupper {
             Files.createDirectories(cacheFolder);
             hideDotFolderQuietly(cacheFolder);
             if (clearStaleSpeedtest && !isSpeedtestSessionActive()) {
-                // Leftover speedtest scratch from a crashed prior run.
-                deleteDirectory(speedtestFolder);
+                // Leftover speedtest scratch from a crashed prior run (and rename-aside
+                // orphans).
+                cleanupSpeedtestFolder(null);
+                sweepSpeedtestDeleteOrphans();
             }
         } catch (IOException e) {
             ChronosLogger.error("Failed to create chronos folder: " + e.getMessage());
@@ -988,19 +990,51 @@ public final class Backupper {
 
     /** Removes speedtest output */
     private static void cleanupSpeedtestFolder(BackupRuntimeContext context) {
-        if (speedtestFolder == null)
+        if (speedtestFolder == null || !Files.exists(speedtestFolder))
             return;
 
+        Path toDelete = speedtestFolder;
         try {
-            deleteDirectory(speedtestFolder);
+            // Rename aside first so the next speedtest always gets a clean path even when
+            // Windows still holds a lock on a freshly written git object.
+            Path doomed = speedtestFolder.resolveSibling(
+                    SPEEDTEST_FOLDER_NAME + ".deleting-" + System.nanoTime());
+            try {
+                Files.move(speedtestFolder, doomed);
+                toDelete = doomed;
+            } catch (IOException ignored) {
+                // Delete in place if rename is also blocked.
+            }
+            deleteDirectory(toDelete);
         } catch (IOException e) {
             String detail = "Chronos speedtest: could not remove scratch folder "
-                    + speedtestFolder + ": " + e.getMessage();
+                    + toDelete + ": " + e.getMessage();
             if (context != null) {
                 context.logError(detail);
             } else {
                 ChronosLogger.error(detail);
             }
+        }
+    }
+
+    /** Best-effort removal of {@code .speedtest.deleting-*} leftovers. */
+    private static void sweepSpeedtestDeleteOrphans() {
+        if (chronosFolder == null || !Files.isDirectory(chronosFolder))
+            return;
+
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(chronosFolder)) {
+            for (Path child : stream) {
+                String name = child.getFileName().toString();
+                if (name.startsWith(SPEEDTEST_FOLDER_NAME + ".deleting-") && Files.isDirectory(child)) {
+                    try {
+                        deleteDirectory(child);
+                    } catch (IOException ignored) {
+                        // Antivirus / Explorer may still hold files. Next startup retries.
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            // Listing failed. Non-fatal.
         }
     }
 
@@ -1264,21 +1298,53 @@ public final class Backupper {
         if (path == null || !Files.exists(path))
             return;
 
+        IOException last = null;
+        for (int attempt = 0; attempt < 6; attempt++) {
+            try {
+                deleteDirectoryOnce(path);
+                return;
+            } catch (IOException e) {
+                last = e;
+                try {
+                    Thread.sleep(40L * (attempt + 1));
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+        throw last;
+    }
+
+    private static void deleteDirectoryOnce(Path path) throws IOException {
         Files.walkFileTree(
                 path,
                 new SimpleFileVisitor<Path>() {
                     @Override
                     public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                        clearReadonlyQuietly(file);
                         Files.deleteIfExists(file);
                         return FileVisitResult.CONTINUE;
                     }
 
                     @Override
                     public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
+                        if (exc != null)
+                            throw exc;
+                        clearReadonlyQuietly(dir);
                         Files.deleteIfExists(dir);
                         return FileVisitResult.CONTINUE;
                     }
                 });
+    }
+
+    private static void clearReadonlyQuietly(Path path) {
+        try {
+            Files.setAttribute(
+                    path, "dos:readonly", Boolean.FALSE, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        } catch (IOException | UnsupportedOperationException ignored) {
+            // Non-Windows or unsupported.
+        }
     }
 
     public static void ShutdownBackupper() {

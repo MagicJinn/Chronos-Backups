@@ -15,13 +15,17 @@ const AUTHOR_EMAIL: &str = "chronos@localhost";
 pub fn init_repo(worktree: &Path) -> io::Result<()> {
     fs::create_dir_all(worktree)?;
     let git_dir = worktree.join(".git");
-    if git_dir.exists() {
+    let head = git_dir.join("HEAD");
+    // Incomplete leftovers (e.g. objects/refs without HEAD) are not a usable repo.
+    if head.is_file() {
         tune_config(worktree)?;
         return Ok(());
     }
+    if git_dir.exists() {
+        fs::remove_dir_all(&git_dir)?;
+    }
     gix::init(worktree).map_err(gix_err)?;
     // Point HEAD at main before first commit.
-    let head = git_dir.join("HEAD");
     fs::write(&head, format!("ref: refs/heads/{BRANCH}\n"))?;
     fs::create_dir_all(git_dir.join("refs/heads"))?;
     fs::create_dir_all(git_dir.join("refs/tags"))?;
@@ -37,6 +41,8 @@ fn tune_config(worktree: &Path) -> io::Result<()> {
         String::new()
     };
     ensure_config_kv(&mut body, "core", "autocrlf", "false");
+    // Windows MAX_PATH (260) bites deep datapack trees.
+    ensure_config_kv(&mut body, "core", "longpaths", "true");
     ensure_config_kv(&mut body, "core", "bigFileThreshold", "1073741824");
     ensure_config_kv(&mut body, "pack", "window", "0");
     ensure_config_kv(&mut body, "user", "name", AUTHOR_NAME);

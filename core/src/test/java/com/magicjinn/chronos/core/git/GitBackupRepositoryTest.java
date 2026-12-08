@@ -167,6 +167,24 @@ final class GitBackupRepositoryTest {
   }
 
   @Test
+  void recoversFromIncompleteGitDirMissingHead() throws Exception {
+    Path worktree = temp.resolve("broken-repo");
+    Path gitDir = worktree.resolve(".git");
+    Files.createDirectories(gitDir.resolve("objects"));
+    Files.createDirectories(gitDir.resolve("refs"));
+    assertFalse(Files.exists(gitDir.resolve("HEAD")));
+
+    GitBackupRepository repo = new GitBackupRepository(worktree);
+    repo.ensureInitialized();
+    assertTrue(Files.isRegularFile(gitDir.resolve("HEAD")));
+
+    GitTestSupport.writeUtf8(worktree.resolve("level.dat"), "recovered");
+    String sha = repo.commitSnapshot("recovered-1", "after repair");
+    assertFalse(sha.isEmpty());
+    assertEquals(1, repo.listBackupTagsNewestFirst().size());
+  }
+
+  @Test
   void handlesUnicodeAndSpacedFilenames() throws Exception {
     GitTestSupport.ensureRustPrunerLoaded();
     Path world = temp.resolve("world");
