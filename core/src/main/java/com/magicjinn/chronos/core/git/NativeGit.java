@@ -6,6 +6,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -53,12 +54,15 @@ public final class NativeGit {
     public static void ensureInitialized(Path worktree) throws IOException {
         Files.createDirectories(worktree);
         Path gitDir = gitDir(worktree);
-        if (!Files.exists(gitDir)) {
-            // Avoid `git init -b` (Git >= 2.28 only)
+        // Existence of .git alone is not enough. Interrupted cleanup can leave
+        // objects/refs without HEAD, which --git-dir then rejects as "not a git
+        // repository".
+        if (!Files.isRegularFile(gitDir.resolve("HEAD"))) {
+            // Avoid `git init -b` (Git >= 2.28 only). Re-init also repairs incomplete dirs.
             runRequired(worktree, "init");
-            if (!Files.exists(gitDir)) {
+            if (!Files.isRegularFile(gitDir.resolve("HEAD"))) {
                 throw new IOException(
-                        "git init did not create " + gitDir
+                        "git init did not create " + gitDir.resolve("HEAD")
                                 + " (refusing to use a parent repository)");
             }
             runRequired(
@@ -215,7 +219,7 @@ public final class NativeGit {
         if (top == null || top.trim().isEmpty()) {
             throw new IOException("git rev-parse --show-toplevel returned empty for " + expected);
         }
-        Path actual = Path.of(top.trim()).toAbsolutePath().normalize();
+        Path actual = Paths.get(top.trim()).toAbsolutePath().normalize();
         if (!actual.equals(expected)) {
             throw new IOException(
                     "Git backup refused: resolved toplevel "
