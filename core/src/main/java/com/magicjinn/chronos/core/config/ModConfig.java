@@ -42,8 +42,8 @@ public final class ModConfig {
 
     /**
      * Maximum remote (cloud) Chronos backups kept per world.
-     * Not enforced in git mode. Values less than 1 disable automatic deletion of
-     * older remote backups.
+     * Not applied to the single replaced git-repo Drive mirror. Values less than
+     * 1 disable automatic deletion of older remote backups.
      */
     public int maxStoredBackupsRemote = 5;
 

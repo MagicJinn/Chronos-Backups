@@ -2,10 +2,11 @@ package com.magicjinn.chronos.shell.paper;
 
 import com.magicjinn.chronos.core.ShellMessenger;
 import org.bukkit.Bukkit;
+import org.bukkit.plugin.Plugin;
 
 /**
- * Paper/Bukkit chat dispatch. Chronos only invokes this from the server tick
- * drain (global region on Folia), so no off-thread scheduling is needed.
+ * Paper/Bukkit chat dispatch. Prefer the global tick (Folia) / primary thread.
+ * Command handlers may flush from a region thread, so hop when needed.
  */
 final class PaperShellMessenger implements ShellMessenger {
     @Override
@@ -17,6 +18,12 @@ final class PaperShellMessenger implements ShellMessenger {
         if (line.charAt(0) == '/')
             line = line.substring(1);
 
-        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), line);
+        Runnable dispatch = () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), line);
+        if (PaperSchedulers.usesRegionSchedulers() && !PaperSchedulers.runsOnGlobalThread()) {
+            Plugin plugin = PaperRuntime.plugin(Bukkit.getServer());
+            PaperSchedulers.runGlobal(plugin, dispatch);
+            return;
+        }
+        dispatch.run();
     }
 }

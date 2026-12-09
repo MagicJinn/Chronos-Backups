@@ -201,6 +201,9 @@ fn process_region_file(
     let mut slots_to_clear = [false; REGION_SLOT_COUNT];
     let mut pruned_in_region: usize = 0;
     let mut kept_chunks: Vec<KeptChunk> = Vec::with_capacity(generated.len());
+    // If any chunk header is unreadable we cannot safely rebuild the region
+    // (we would drop those slots). Leave the file untouched.
+    let mut unsafe_to_rewrite = false;
 
     // Single pass: decide prune vs keep while chunk payload is still hot in cache.
     for &(x, z) in &generated {
@@ -209,33 +212,52 @@ fn process_region_file(
             Ok(None) => continue,
             Err(err) => {
                 eprintln!(
-                    "Warning: failed to read chunk ({}, {}) in {}, skipping chunk: {}",
+                    "Warning: failed to read chunk ({}, {}) in {}, keeping region unchanged: {}",
                     x,
                     z,
                     region_path.display(),
                     err
                 );
+                unsafe_to_rewrite = true;
                 continue;
             }
         };
 
         let payload = compressed.data.as_ref().to_vec();
         let compression = compressed.compression.clone();
+        // External / custom payloads (e.g. .mcc oversized chunks) cannot be
+        // inspected safely. Keep them verbatim.
+        if matches!(compression, Compression::Custom(_)) {
+            kept_chunks.push((x, z, payload, compression));
+            continue;
+        }
+
         let decompressed = match region_reader.decompress_to_internal_buffer(compressed) {
             Ok(bytes) => bytes,
             Err(err) => {
                 eprintln!(
-                    "Warning: failed to decompress chunk ({}, {}) in {}, skipping chunk: {}",
+                    "Warning: failed to decompress chunk ({}, {}) in {}, keeping chunk: {}",
                     x,
                     z,
                     region_path.display(),
                     err
                 );
+                kept_chunks.push((x, z, payload, compression));
                 continue;
             }
         };
 
-        let inhabited_time = read_inhabited_time_ticks(decompressed);
+        // Parse failure: keep. Missing InhabitedTime still counts as 0 (prune).
+        let Some(inhabited_time) = read_inhabited_time_ticks(decompressed) else {
+            eprintln!(
+                "Warning: failed to parse NBT for chunk ({}, {}) in {}, keeping chunk",
+                x,
+                z,
+                region_path.display()
+            );
+            kept_chunks.push((x, z, payload, compression));
+            continue;
+        };
         if inhabited_time < inhabited_time_ticks_required {
             if mark_slot(&mut slots_to_clear, x, z) {
                 pruned_in_region += 1;
@@ -245,7 +267,7 @@ fn process_region_file(
         }
     }
 
-    if pruned_in_region == 0 {
+    if unsafe_to_rewrite || pruned_in_region == 0 {
         return Ok(0);
     }
 
@@ -354,7 +376,16 @@ fn clear_matching_slots_in_sibling_mca(
         let compressed = match reader.chunk_data(x, z) {
             Ok(Some(chunk)) => chunk,
             Ok(None) => continue,
-            Err(_) => continue,
+            Err(err) => {
+                eprintln!(
+                    "Warning: failed to read sibling chunk ({}, {}) in {}, keeping file unchanged: {}",
+                    x,
+                    z,
+                    path.display(),
+                    err
+                );
+                return;
+            }
         };
 
         kept_chunks.push((
@@ -421,11 +452,20 @@ fn write_mca_or_delete(
         return Ok(());
     }
 
-    let mut out = BufWriter::new(fs::File::create(path)?);
-    writer
-        .write(&mut out)
-        .map_err(|e| Error::new(ErrorKind::InvalidData, e.to_string()))?;
-    out.flush()?;
+    // Temp + rename so a crash mid-write cannot leave a truncated .mca.
+    let tmp_path = path.with_extension("mca.chronos-tmp");
+    {
+        let mut out = BufWriter::new(fs::File::create(&tmp_path)?);
+        writer
+            .write(&mut out)
+            .map_err(|e| Error::new(ErrorKind::InvalidData, e.to_string()))?;
+        out.flush()?;
+    }
+    fs::rename(&tmp_path, path).or_else(|rename_err| {
+        // Windows may refuse replace-via-rename over an existing file.
+        let _ = fs::remove_file(path);
+        fs::rename(&tmp_path, path).map_err(|_| rename_err)
+    })?;
     Ok(())
 }
 
@@ -449,24 +489,24 @@ fn is_slot_marked(slots: &[bool; REGION_SLOT_COUNT], x: u8, z: u8) -> bool {
 /// Older chunks store this under `Level`, 1.18+ stores it on the chunk root.
 /// Always check `Level` first: worlds upgraded past 1.18 can still contain
 /// unmigrated region chunks whose `InhabitedTime` only exists under `Level`.
-fn read_inhabited_time_ticks(chunk_nbt: &[u8]) -> u64 {
-    let doc = match na_nbt::read_borrowed::<na_nbt::BE>(chunk_nbt) {
-        Ok(doc) => doc,
-        Err(_) => return 0,
-    };
+///
+/// Returns `None` when NBT cannot be parsed (caller must keep the chunk).
+/// Missing `InhabitedTime` still returns `Some(0)` so unused terrain can prune.
+fn read_inhabited_time_ticks(chunk_nbt: &[u8]) -> Option<u64> {
+    let doc = na_nbt::read_borrowed::<na_nbt::BE>(chunk_nbt).ok()?;
     let root = doc.root();
 
     if let Some(level) = root.get_compound("Level") {
         if let Some(inhabited_time) = level.get_long(INHABITED_TIME_TAG_NAME) {
-            return inhabited_time.max(0) as u64;
+            return Some(inhabited_time.max(0) as u64);
         }
     }
 
     if let Some(inhabited_time) = root.get_long(INHABITED_TIME_TAG_NAME) {
-        return inhabited_time.max(0) as u64;
+        return Some(inhabited_time.max(0) as u64);
     }
 
-    0
+    Some(0)
 }
 
 fn get_data_folders(world_folder: &Path) -> Result<Vec<DataFolder>, std::io::Error> {

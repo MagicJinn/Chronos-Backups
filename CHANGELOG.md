@@ -5,12 +5,23 @@ This page documents the changes and fixes made in Chronos Backups, in reverse ch
 ## 1.2.0
 
 - Add `compressionMethod = "7z"` (also `"7zip"`) for LZMA2 `.7z` archives via rust-pruner / sevenz-turbo
+- Zip/7z now skip already/poorly-compressed files (MCA, SST, and similar) instead of re-compressing them. About 7x faster packing, archives roughly 20–30% larger.
 - Add `compressionMethod = "git"` for incremental Git backups (space + speed). Prefers native `git` when available, otherwise uses bundled gitoxide. `maxStoredBackups` is not applied when in git mode.
 - Add `allowNativeGit` config (default `true`) to forbid native git and force bundled gitoxide
 - Pre-prune xxHash3 source manifest skips unchanged files before copy/prune for git-mode
 - Add `/chronos list` to list created backups for the current world, or git tags when in git mode
 - Add `/chronos export <tag>` for git-mode snapshots, exporting to `backups/exported/`, while keeping the live world untouched
-- Zip/7z now skip already/poorly-compressed files (MCA, SST, and similar) instead of re-compressing them. About 7x faster packing, archives roughly 20–30% larger.
+- Google Drive sync now covers `zip`, `7z`, `none`, and `git`. Git mode uploads the full per-world repo (worktree + `.git`) as one stable `{world}-git.zip`, replaced on every sync. The local worktree is never deleted by cloud sync
+- When Google Drive is enabled, local retention trim runs after a successful sync pass, so backups are not deleted before they can upload
+- Local retention trim now sorts by the backup timestamp in the filename (not filesystem mtime)
+- Pruner keeps chunks that fail to read, decompress, or parse NBT, instead of silently dropping them when rewriting a region. Custom / external compression (e.g. oversized `.mcc` chunks) is kept verbatim
+- In-place MCA rewrites use a temp file + rename so a crash mid-write cannot leave a truncated region
+- Fix autosave staying disabled if backup begin fails after pause, on `/chronos cancel` mid-begin, or on server shutdown mid-backup
+- Fix Folia hanging later backups after cancel left a finished pause prep parked
+- Fix Folia chat dispatch when flushed from a region thread (hop to the global scheduler)
+- Fix Paper command blocks being able to run `/chronos`
+- Fabric 1.14–1.18: register `/chronos` on integrated clients as well as dedicated servers
+- Forge 1.7.10: world flush now correctly saves chunks, not only player data
 
 ## 1.1.4
 

@@ -109,6 +109,23 @@ class ChronosBackupArtifactsTest {
     }
 
     @Test
+    void acceptsGitTagFormWhenWorldNameHasSpaces() {
+            assertTrue(ChronosBackupArtifacts.isChronosBackupName(
+                            "My_World-2026-07-18_12-00-00.123.zip", "My World"));
+            assertEquals(
+                            "My World-git.zip",
+                            ChronosBackupArtifacts.remoteGitRepoFileName("My World"));
+            assertTrue(ChronosBackupArtifacts.isRemoteGitRepoName("My World-git.zip", "My World"));
+            assertFalse(ChronosBackupArtifacts.isRemoteGitRepoName("world-git.zip", "My World"));
+            assertEquals(
+                            "application/x-7z-compressed",
+                            ChronosBackupArtifacts.archiveUploadMimeType("world-2026-07-18_12-00-00.123.7z"));
+            assertEquals(
+                            "application/zip",
+                            ChronosBackupArtifacts.archiveUploadMimeType("world-2026-07-18_12-00-00.123.zip"));
+    }
+
+    @Test
     void timestampSortKeyOrdersNewestHigher() {
         long older = ChronosBackupArtifacts.timestampSortKey("world-2026-07-18_12-00-00.000.zip");
         long newer = ChronosBackupArtifacts.timestampSortKey("world-2026-07-18_12-00-01.000.zip");

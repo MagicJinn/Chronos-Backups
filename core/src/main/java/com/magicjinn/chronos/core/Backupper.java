@@ -131,7 +131,15 @@ public final class Backupper {
     public static boolean requestCancelInFlightBackup() {
         if (backupRunActive.get() || speedtestSessionActive.get()) {
             backupCancelRequested = true;
+            PendingBackupBegin pending = pendingBackupBegin;
             pendingBackupBegin = null;
+            // PAUSE may already have disabled autosave before START claimed a worker.
+            if (pending != null && pending.savesPaused) {
+                queueAutosaveRestore(
+                        pending.context.getWorldController(),
+                        pending.context.getServerHandle(),
+                        pending.context);
+            }
             InFlightBackup run = inFlightBackup;
             if (run != null) {
                 Thread worker = run.workerThread;
@@ -427,6 +435,8 @@ public final class Backupper {
         private Phase phase = Phase.FLUSH;
         private boolean flushLogged;
         private boolean pauseLogged;
+        /** True after PAUSE successfully disabled autosave. */
+        private boolean savesPaused;
         private SaveRootDiscovery.BackupScope scope;
 
         private PendingBackupBegin(BackupRuntimeContext context) {
@@ -482,6 +492,7 @@ public final class Backupper {
                             if (!worldController.preparePauseSaves(serverHandle, true)) {
                                 return false;
                             }
+                            savesPaused = true;
                         }
                         phase = Phase.START;
                         break;
@@ -490,15 +501,17 @@ public final class Backupper {
                             String message = "Backup skipped: another backup is already running.";
                             ChronosLogger.warn(message);
                             context.sendChat(message);
-                            clearPendingBackupBegin();
+                            abortPendingBeginAfterPause(worldController, serverHandle, context, savesPaused);
                             return false;
                         }
                         if (backupCancelRequested) {
                             context.logInfo("Chronos backup skipped: cancel in progress.");
                             releaseBackupRunClaim();
-                            clearPendingBackupBegin();
+                            abortPendingBeginAfterPause(worldController, serverHandle, context, savesPaused);
                             return false;
                         }
+                        // Worker owns autosave restore from here.
+                        savesPaused = false;
                         clearPendingBackupBegin();
                         return startBackupWorker(context, scope, worldController, serverHandle);
                     default:
@@ -506,6 +519,27 @@ public final class Backupper {
                 }
             }
         }
+    }
+
+    private static void abortPendingBeginAfterPause(
+            BackupWorldController worldController,
+            Object serverHandle,
+            BackupRuntimeContext context,
+            boolean savesPaused) {
+        clearPendingBackupBegin();
+        if (savesPaused) {
+            queueAutosaveRestore(worldController, serverHandle, context);
+        }
+    }
+
+    private static void queueAutosaveRestore(
+            BackupWorldController worldController,
+            Object serverHandle,
+            BackupRuntimeContext context) {
+        if (worldController == null || context == null) {
+            return;
+        }
+        pendingAutosaveRestore = new PendingAutosaveRestore(worldController, serverHandle, context);
     }
 
     private static boolean startBackupWorker(
@@ -562,6 +596,10 @@ public final class Backupper {
         run.worldController = worldController;
         run.serverHandle = serverHandle;
         run.backupStartNanos = System.nanoTime();
+        // PAUSE already ran. Mark before any fallible setup so finalize restores autosave.
+        if (run.worldController != null) {
+            run.attemptedSavingPause = true;
+        }
 
         try {
             Files.createDirectories(worldBackupDir);
@@ -573,10 +611,6 @@ public final class Backupper {
 
             context.logInfo("Chronos backup started for world " + context.getWorldName() + " -> " + worldPath);
             context.sendChat("Backup started for " + context.getWorldName());
-
-            if (run.worldController != null) {
-                run.attemptedSavingPause = true;
-            }
 
             inFlightBackup = run;
             Thread worker = new Thread(() -> runHeavyBackupWork(run), "Chronos-Backup-Worker");
@@ -671,8 +705,7 @@ public final class Backupper {
 
         if (deferAutosaveRestore) {
             // Worker must not toggle noSave / executeBlocking. Drain on next tick.
-            pendingAutosaveRestore = new PendingAutosaveRestore(
-                    run.worldController, run.serverHandle, run.context);
+            queueAutosaveRestore(run.worldController, run.serverHandle, run.context);
             return;
         }
 
@@ -813,7 +846,9 @@ public final class Backupper {
 
                 run.backupFinishedSuccessfully = true;
                 // Speedtest writes under .speedtest and must not trim real retention.
-                if (!run.speedtestArtifact) {
+                // When cloud sync is enabled, defer local trim until after a successful
+                // upload pass so retention cannot delete backups that never reached Drive.
+                if (!run.speedtestArtifact && !cfg.googleDriveEnabled) {
                     trimOldBackupsAfterNewSuccess(
                             run.worldBackupDir, cfg.maxStoredBackups, run.context);
                 }
@@ -1123,15 +1158,18 @@ public final class Backupper {
     }
 
     /**
-     * After a successful backup, deletes oldest zip/folder snapshots in
-     * {@code worldBackupDir} if
-     * more than {@code maxStored} remain. {@code maxStored} < 1 disables trimming.
+     * Deletes oldest zip/7z/folder snapshots in {@code worldBackupDir} if more
+     * than {@code maxStored} remain. {@code maxStored} < 1 disables trimming.
+     * Skips git worktrees. Prefer calling after cloud sync when Drive is enabled.
      */
-    private static void trimOldBackupsAfterNewSuccess(
+    public static void trimOldBackupsAfterNewSuccess(
             Path worldBackupDir,
             int maxStored,
             BackupRuntimeContext context) {
         if (maxStored < 1 || worldBackupDir == null || !Files.isDirectory(worldBackupDir)) {
+            return;
+        }
+        if (Files.isDirectory(worldBackupDir.resolve(".git"))) {
             return;
         }
         try {
@@ -1154,13 +1192,8 @@ public final class Backupper {
             if (backups.size() <= maxStored) {
                 return;
             }
-            backups.sort(Comparator.comparingLong((Path p) -> {
-                try {
-                    return Files.getLastModifiedTime(p).toMillis();
-                } catch (IOException e) {
-                    return Long.MIN_VALUE;
-                }
-            }).reversed());
+            backups.sort(Comparator.comparingLong((Path p) -> ChronosBackupArtifacts
+                    .timestampSortKey(p.getFileName().toString())).reversed());
             for (int i = maxStored; i < backups.size(); i++) {
                 Path victim = backups.get(i);
                 try {
@@ -1170,13 +1203,30 @@ public final class Backupper {
                         Files.deleteIfExists(victim);
                     }
                 } catch (IOException ex) {
-                    context.logError(
-                            "Chronos backups: could not delete old backup " + victim + ": " + ex.getMessage());
+                    if (context != null) {
+                        context.logError(
+                                "Chronos backups: could not delete old backup "
+                                        + victim
+                                        + ": "
+                                        + ex.getMessage());
+                    } else {
+                        ChronosLogger.error(
+                                "Chronos backups: could not delete old backup "
+                                        + victim
+                                        + ": "
+                                        + ex.getMessage());
+                    }
                 }
             }
         } catch (IOException e) {
-            context.logError(
-                    "Chronos backups: could not trim old backups in " + worldBackupDir + ": " + e.getMessage());
+            String msg = "Chronos backups: could not trim old backups in "
+                    + worldBackupDir
+                    + ": "
+                    + e.getMessage();
+            if (context != null)
+                context.logError(msg);
+            else
+                ChronosLogger.error(msg);
         }
     }
 
@@ -1350,12 +1400,36 @@ public final class Backupper {
     public static void ShutdownBackupper() {
         shutdownRequested = true;
 
+        // Restore autosave immediately. Finalize's deferred restore will never run
+        // once the server tick loop is gone, and vanilla stop skips noSave worlds.
+        PendingBackupBegin pending = pendingBackupBegin;
+        pendingBackupBegin = null;
+        if (pending != null && pending.savesPaused) {
+            BackupWorldController wc = pending.context.getWorldController();
+            if (wc != null) {
+                wc.setWorldSavingDisabled(pending.context.getServerHandle(), false);
+            }
+        }
+
         InFlightBackup run = inFlightBackup;
         if (run != null) {
+            if (run.attemptedSavingPause
+                    && run.worldController != null
+                    && !run.savesRestoredOnMainThread) {
+                run.worldController.setWorldSavingDisabled(run.serverHandle, false);
+                run.savesRestoredOnMainThread = true;
+                run.attemptedSavingPause = false;
+            }
             Thread worker = run.workerThread;
             if (worker != null) {
                 worker.interrupt();
             }
+        }
+
+        PendingAutosaveRestore pendingRestore = pendingAutosaveRestore;
+        pendingAutosaveRestore = null;
+        if (pendingRestore != null) {
+            pendingRestore.worldController.setWorldSavingDisabled(pendingRestore.serverHandle, false);
         }
 
         // Stop scheduled backup checks and cancel queued run-now tasks

@@ -13,6 +13,21 @@ public final class ForgeBackupWorldController implements BackupWorldController {
         }
         MinecraftServer server = (MinecraftServer) serverHandle;
         server.getConfigurationManager().saveAllPlayerData();
+        WorldServer[] worlds = server.worldServers;
+        if (worlds == null) {
+            return;
+        }
+        for (WorldServer world : worlds) {
+            if (world == null) {
+                continue;
+            }
+            try {
+                world.saveAllChunks(true, null);
+            } catch (Exception e) {
+                System.err.println("Exception while saving world chunks: " + e.getMessage());
+                e.printStackTrace();
+            }
+        }
     }
 
     @Override
