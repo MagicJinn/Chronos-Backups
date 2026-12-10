@@ -21,7 +21,7 @@ This page documents the changes and fixes made in Chronos Backups, in reverse ch
 - Fix Folia hanging later backups after cancel left a finished pause prep parked
 - Fix Folia chat dispatch when flushed from a region thread (hop to the global scheduler)
 - Fix Paper command blocks being able to run `/chronos`
-- Fabric 1.14–1.18: register `/chronos` on integrated clients as well as dedicated servers
+- Fabric 1.14-1.18: register `/chronos` on integrated clients as well as dedicated servers
 - Forge 1.7.10: world flush now correctly saves chunks, not only player data
 
 ## 1.1.4
