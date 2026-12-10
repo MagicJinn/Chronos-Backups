@@ -14,9 +14,7 @@ final class PaperShellMessenger implements ShellMessenger {
         if (command == null || command.trim().isEmpty())
             return;
 
-        String line = command;
-        if (line.charAt(0) == '/')
-            line = line.substring(1);
+        final String line = command.charAt(0) == '/' ? command.substring(1) : command;
 
         Runnable dispatch = () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), line);
         if (PaperSchedulers.usesRegionSchedulers() && !PaperSchedulers.runsOnGlobalThread()) {
