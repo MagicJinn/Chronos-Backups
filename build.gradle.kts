@@ -415,6 +415,28 @@ val prepareBuildIcon by tasks.registering {
     }
 }
 
+/** Unimined has no ForgeGradle @VERSION@ replace. Forge 1.7-1.12 @Mod(version=...) needs a compile-time constant. */
+val chronosModVersion = (findProperty("chronos.mod.version") ?: "0.0.0").toString()
+val chronosVersionSources = layout.buildDirectory.dir("generated/chronos-version")
+val chronosVersionTemplate = layout.projectDirectory.file("gradle/ChronosVersion.java.template")
+
+val generateChronosVersion by tasks.registering {
+    group = "build setup"
+    description = "Writes ChronosVersion.java from chronos.mod.version for Forge @Mod annotations."
+    inputs.property("version", chronosModVersion)
+    inputs.file(chronosVersionTemplate)
+    val outFile =
+        chronosVersionSources.map { it.file("com/magicjinn/chronos/shell/ChronosVersion.java") }
+    outputs.file(outFile)
+    doLast {
+        val template = chronosVersionTemplate.asFile
+        require(template.exists()) { "Missing ${template.absolutePath}" }
+        val f = outFile.get().asFile
+        f.parentFile.mkdirs()
+        f.writeText(template.readText().replace("\${version}", chronosModVersion))
+    }
+}
+
 // Per line slug: optional `jarTargetLabel` (group-wide fallback for collectAllJars).
 @Suppress("UNCHECKED_CAST")
 val chronosCompileGroupsRoot: Map<String, Any> = run {
@@ -626,6 +648,14 @@ configure(packableSubprojects) {
                     "implementation"(coord) { excludeMinecraftProvidedGoogleTransitives() }
                 }
             }
+        }
+        extensions.configure<JavaPluginExtension> {
+            sourceSets.named("main") {
+                java.srcDir(chronosVersionSources)
+            }
+        }
+        tasks.named("compileJava").configure {
+            dependsOn(rootProject.tasks.named("generateChronosVersion"))
         }
     }
     afterEvaluate {
