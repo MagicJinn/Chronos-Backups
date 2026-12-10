@@ -4,9 +4,10 @@ This page documents the changes and fixes made in Chronos Backups, in reverse ch
 
 ## 1.2.0
 
+- Update 26.x to include 26.4
 - Add `compressionMethod = "7z"` (also `"7zip"`) for LZMA2 `.7z` archives via rust-pruner / sevenz-turbo
 - Zip/7z now skip already/poorly-compressed files (MCA, SST, and similar) instead of re-compressing them. About 7x faster packing, archives roughly 20–30% larger.
-- Add `compressionMethod = "git"` for incremental Git backups (space + speed). Prefers native `git` when available, otherwise uses bundled gitoxide. `maxStoredBackups` is not applied when in git mode.
+- Add `compressionMethod = "git"` for incremental Git backups (space + speed). Prefers native `git` when available, otherwise uses bundled gitoxide. `maxStoredBackups` is not applied when in git mode
 - Add `allowNativeGit` config (default `true`) to forbid native git and force bundled gitoxide
 - Pre-prune xxHash3 source manifest skips unchanged files before copy/prune for git-mode
 - Add `/chronos list` to list created backups for the current world, or git tags when in git mode
