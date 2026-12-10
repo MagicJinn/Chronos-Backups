@@ -92,6 +92,7 @@ sourceSets.named("main") {
         rootProject.file("core/src/main/resources"),
     )
     {{neoShellExcludeKts}}
+    {{neoShellMessengerCompatKts}}
 }
 
 tasks.processResources {
