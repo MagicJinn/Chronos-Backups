@@ -369,7 +369,7 @@ public class DockerMinecraftServer {
             }
         } else if ("FORGE".equalsIgnoreCase(loaderKey)) {
             command.add("-e");
-            command.add("JVM_DD_OPTS=fml.queryResult=confirm");
+            command.add("JVM_DD_OPTS=fml.queryResult=confirm -Dchronos.testServers=true");
             if (forgeInstallerUrl != null && !forgeInstallerUrl.isBlank()) {
                 command.add("-e");
                 command.add("FORGE_INSTALLER_URL=" + forgeInstallerUrl);

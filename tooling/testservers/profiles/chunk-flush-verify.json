@@ -1,0 +1,12 @@
+{
+  "id": "chunk-flush-verify",
+  "title": "Legacy Forge immediate-backup chunk flush check",
+  "bootsPerTarget": 1,
+  "onTestSetFailure": "abort",
+  "longShutdownMarkerGroups": ["longShutdown"],
+  "testSets": [{
+    "id": "chunk-flush-verify",
+    "entry": "cold"
+  }],
+  "stopServerAfterProfile": false
+}

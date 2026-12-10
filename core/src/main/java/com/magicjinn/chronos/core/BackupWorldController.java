@@ -26,4 +26,18 @@ public interface BackupWorldController {
         setWorldSavingDisabled(serverHandle, disabled);
         return true;
     }
+
+    /**
+     * Called when a multi-tick world flush is abandoned (cancel or begin failure).
+     */
+    default void onBackupFlushAborted() {}
+
+    /**
+     * Places a deterministic marker block for Docker verification tests. Only
+     * implemented on loaders where {@link com.magicjinn.chronos.shell.TestServersSupport}
+     * is enabled.
+     */
+    default boolean placeTestMarkerBlock(Object serverHandle) {
+        return false;
+    }
 }

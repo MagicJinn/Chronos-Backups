@@ -164,6 +164,7 @@ public final class TestServersDefinitions {
         public LogCondition failureWhen;
         public LogCondition warnWhen;
         public long timeoutMs = 600_000L;
+        public boolean completeAfterActions;
 
         static Stage parse(Map<String, Object> raw) {
             Stage s = new Stage();
@@ -179,6 +180,7 @@ public final class TestServersDefinitions {
             if (raw.get("timeoutMs") instanceof Number n) {
                 s.timeoutMs = n.longValue();
             }
+            s.completeAfterActions = bool(raw.get("completeAfterActions"), false);
             return s;
         }
     }

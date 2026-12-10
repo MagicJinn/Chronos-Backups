@@ -134,11 +134,17 @@ public final class Backupper {
             PendingBackupBegin pending = pendingBackupBegin;
             pendingBackupBegin = null;
             // PAUSE may already have disabled autosave before START claimed a worker.
-            if (pending != null && pending.savesPaused) {
-                queueAutosaveRestore(
-                        pending.context.getWorldController(),
-                        pending.context.getServerHandle(),
-                        pending.context);
+            if (pending != null) {
+                BackupWorldController worldController = pending.context.getWorldController();
+                if (pending.savesPaused) {
+                    queueAutosaveRestore(
+                            worldController,
+                            pending.context.getServerHandle(),
+                            pending.context);
+                }
+                if (worldController != null) {
+                    worldController.onBackupFlushAborted();
+                }
             }
             InFlightBackup run = inFlightBackup;
             if (run != null) {
@@ -420,7 +426,14 @@ public final class Backupper {
     }
 
     private static void clearPendingBackupBegin() {
+        PendingBackupBegin pending = pendingBackupBegin;
         pendingBackupBegin = null;
+        if (pending != null && pending.context != null) {
+            BackupWorldController worldController = pending.context.getWorldController();
+            if (worldController != null) {
+                worldController.onBackupFlushAborted();
+            }
+        }
     }
 
     private static final class PendingBackupBegin {

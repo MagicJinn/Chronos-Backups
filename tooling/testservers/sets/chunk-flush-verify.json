@@ -1,0 +1,43 @@
+{
+  "id": "chunk-flush-verify",
+  "title": "Place marker block, immediate backup, verify region zip",
+  "bootstrap": {
+    "readyMarkerGroups": ["bootReady"],
+    "abortMarkerGroups": ["fatal", "setupFatal"],
+    "seedChronosToml": "scheduleBackups = false\ncompressionMethod = \"zip\"\n"
+  },
+  "stages": [
+    {
+      "id": "place-and-backup",
+      "actions": [
+        { "delayMs": 1000 },
+        { "console": "chronos __test_place_marker" },
+        { "delayMs": 250 },
+        { "console": "chronos backup" }
+      ],
+      "completeWhen": {
+        "anyLogContains": ["Chronos backup completed in"]
+      },
+      "successWhen": {
+        "all": [
+          { "anyLogContains": ["Chronos backup completed in"] }
+        ]
+      },
+      "failureWhen": {
+        "anyMarkerGroups": ["backupFailed"]
+      },
+      "timeoutMs": 900000
+    },
+    {
+      "id": "verify-zip",
+      "completeAfterActions": true,
+      "actions": [
+        { "verifyLegacyChunkMarker": true }
+      ],
+      "timeoutMs": 120000
+    }
+  ],
+  "teardown": {
+    "stopServer": true
+  }
+}

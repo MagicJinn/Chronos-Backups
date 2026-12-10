@@ -119,6 +119,11 @@ public final class TestSetRunner {
             executeAction(server, action);
         }
 
+        if (stage.completeAfterActions) {
+            TestServersConsole.success("Stage passed: " + stage.id);
+            return null;
+        }
+
         long deadline = System.currentTimeMillis() + stage.timeoutMs;
         while (System.currentTimeMillis() < deadline) {
             if (!server.isContainerRunning()) {
@@ -195,6 +200,10 @@ public final class TestSetRunner {
       Path chronos =
           server.dataDir().resolve("config").resolve("chronos.toml");
       ChronosTomlPatch.writeSeed(chronos, body);
+      return;
+    }
+    if (Boolean.TRUE.equals(action.get("verifyLegacyChunkMarker"))) {
+      LegacyChunkBackupVerifier.verifyLatestBackup(server.dataDir());
       return;
     }
     throw new IOException("Unknown stage action: " + action.keySet());

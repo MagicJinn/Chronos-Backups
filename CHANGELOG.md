@@ -23,6 +23,7 @@ This page documents the changes and fixes made in Chronos Backups, in reverse ch
 - Fix Paper command blocks being able to run `/chronos`
 - Fabric 1.14-1.18: register `/chronos` on integrated clients as well as dedicated servers
 - Forge 1.7.10: world flush now correctly saves chunks, not only player data
+- Legacy Forge (1.7.x–1.13): wait for `ThreadedFileIOBase` to finish after chunk saves before copying, so immediate backups include just-placed blocks
 
 ## 1.1.4
 

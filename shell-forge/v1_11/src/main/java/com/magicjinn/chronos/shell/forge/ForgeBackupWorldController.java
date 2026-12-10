@@ -1,6 +1,8 @@
 package com.magicjinn.chronos.shell.forge;
 
 import com.magicjinn.chronos.core.BackupWorldController;
+import com.magicjinn.chronos.shell.TestServersSupport;
+import net.minecraft.init.Blocks;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.WorldServer;
 
@@ -63,5 +65,37 @@ public final class ForgeBackupWorldController implements BackupWorldController {
     private static void runOnServerThread(MinecraftServer server, Runnable task) {
         // Chronos only calls world ops from the server tick drain.
         task.run();
+    }
+
+    @Override
+    public boolean prepareWorldFlush(Object serverHandle) {
+        if (!(serverHandle instanceof MinecraftServer)) {
+            return true;
+        }
+        return LegacyForgeThreadedIoFlush.get().advance(() -> saveAllWorldData(serverHandle));
+    }
+
+    @Override
+    public void onBackupFlushAborted() {
+        LegacyForgeThreadedIoFlush.get().abandon();
+    }
+
+    @Override
+    public boolean placeTestMarkerBlock(Object serverHandle) {
+        if (!(serverHandle instanceof MinecraftServer)) {
+            return false;
+        }
+        MinecraftServer server = (MinecraftServer) serverHandle;
+        WorldServer[] worlds = server.worlds;
+        if (worlds == null || worlds.length == 0 || worlds[0] == null) {
+            return false;
+        }
+        WorldServer world = worlds[0];
+        world.setBlock(
+                TestServersSupport.MARKER_X,
+                TestServersSupport.MARKER_Y,
+                TestServersSupport.MARKER_Z,
+                Blocks.gold_block);
+        return true;
     }
 }

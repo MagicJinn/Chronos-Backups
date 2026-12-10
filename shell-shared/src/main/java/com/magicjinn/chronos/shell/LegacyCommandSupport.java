@@ -1,5 +1,8 @@
 package com.magicjinn.chronos.shell;
 
+import com.magicjinn.chronos.core.BackupRuntimeContext;
+import com.magicjinn.chronos.core.BackupWorldController;
+import com.magicjinn.chronos.core.Scheduler;
 import com.magicjinn.chronos.core.Scheduler.EnqueueResult;
 
 /** Shared execution flow for legacy (pre-Brigadier) Chronos command adapters. */
@@ -72,6 +75,25 @@ public final class LegacyCommandSupport {
                 sink.send(ChronosCommandActions.messageReloadApplied());
             } else {
                 sink.send(ChronosCommandActions.messageReloadFailed());
+            }
+            return;
+        }
+
+        if (ChronosCommandLiterals.TEST_PLACE_MARKER.equalsIgnoreCase(subcommand)) {
+            if (!TestServersSupport.enabled()) {
+                throw new UnknownSubcommandException(ChronosCommandActions.messageUnknownSubcommand(subcommand));
+            }
+            BackupRuntimeContext context = Scheduler.tryGetRuntimeContext();
+            if (context == null) {
+                sink.send(ChronosCommandActions.messageRuntimeInactive());
+                return;
+            }
+            BackupWorldController worldController = context.getWorldController();
+            if (worldController == null
+                    || !worldController.placeTestMarkerBlock(context.getServerHandle())) {
+                sink.send("Chronos test marker placement failed.");
+            } else {
+                sink.send("Chronos test marker placed.");
             }
             return;
         }
