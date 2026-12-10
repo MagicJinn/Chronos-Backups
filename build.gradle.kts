@@ -657,6 +657,9 @@ configure(packableSubprojects) {
         tasks.named("compileJava").configure {
             dependsOn(rootProject.tasks.named("generateChronosVersion"))
         }
+        tasks.matching { it.name == "sourcesJar" }.configureEach {
+            dependsOn(rootProject.tasks.named("generateChronosVersion"))
+        }
     }
     afterEvaluate {
         // Fabric JiJ + legacy Forge flatten need configurations created by the variant buildscript.
