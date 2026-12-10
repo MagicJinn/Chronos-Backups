@@ -23,7 +23,6 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 public final class ChronosForgeMod {
     public static final String MODID = ChronosConstants.MODID;
     public static final String NAME = ChronosConstants.NAME;
-    public static final String VERSION = "@VERSION@";
     private static volatile MinecraftServer activeServer;
     private static final ForgeBackupWorldController WORLD_CONTROLLER = new ForgeBackupWorldController();
     private static final ShellMessenger MESSENGER = new ForgeShellMessenger(() -> activeServer);

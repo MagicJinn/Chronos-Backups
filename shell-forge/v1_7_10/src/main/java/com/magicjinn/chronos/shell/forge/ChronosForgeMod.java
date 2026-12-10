@@ -4,6 +4,7 @@ import com.magicjinn.chronos.core.Core;
 import com.magicjinn.chronos.core.ChatCommandStyle;
 import com.magicjinn.chronos.core.ShellMessenger;
 import com.magicjinn.chronos.shell.ChronosConstants;
+import com.magicjinn.chronos.shell.ChronosVersion;
 import com.magicjinn.chronos.shell.HookBridge;
 import com.magicjinn.chronos.shell.ShellCommandRegistrar;
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -21,7 +22,7 @@ import net.minecraft.server.MinecraftServer;
 public final class ChronosForgeMod {
     public static final String MODID = ChronosConstants.MODID;
     public static final String NAME = ChronosConstants.NAME;
-    public static final String VERSION = "@VERSION@";
+    public static final String VERSION = ChronosVersion.VERSION;
     private static volatile MinecraftServer activeServer;
     private static final ForgeBackupWorldController WORLD_CONTROLLER = new ForgeBackupWorldController();
     private static final ShellMessenger MESSENGER = new ForgeShellMessenger(() -> activeServer);

@@ -1,0 +1,6 @@
+package com.magicjinn.chronos.shell;
+
+/** Generated from chronos.mod.version. Do not edit. */
+public final class ChronosVersion {
+    public static final String VERSION = "${version}";
+}
