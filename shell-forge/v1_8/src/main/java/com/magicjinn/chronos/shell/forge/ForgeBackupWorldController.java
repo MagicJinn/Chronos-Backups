@@ -4,6 +4,7 @@ import com.magicjinn.chronos.core.BackupWorldController;
 import com.magicjinn.chronos.shell.TestServersSupport;
 import net.minecraft.init.Blocks;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.BlockPos;
 import net.minecraft.world.WorldServer;
 
 /** Forge-specific world save toggle used by backup flow. */
@@ -91,11 +92,13 @@ public final class ForgeBackupWorldController implements BackupWorldController {
             return false;
         }
         WorldServer world = worlds[0];
-        world.setBlock(
-                TestServersSupport.MARKER_X,
-                TestServersSupport.MARKER_Y,
-                TestServersSupport.MARKER_Z,
-                Blocks.gold_block);
+        world.setBlockState(
+                new BlockPos(
+                        TestServersSupport.MARKER_X,
+                        TestServersSupport.MARKER_Y,
+                        TestServersSupport.MARKER_Z),
+                Blocks.gold_block.getDefaultState(),
+                3);
         return true;
     }
 }
