@@ -97,7 +97,7 @@ public final class ForgeBackupWorldController implements BackupWorldController {
                         TestServersSupport.MARKER_X,
                         TestServersSupport.MARKER_Y,
                         TestServersSupport.MARKER_Z),
-                Blocks.gold_block.getDefaultState(),
+                Blocks.GOLD_BLOCK.getDefaultState(),
                 3);
         return true;
     }
