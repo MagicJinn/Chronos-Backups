@@ -4,7 +4,7 @@ import com.magicjinn.chronos.core.BackupWorldController;
 import com.magicjinn.chronos.shell.TestServersSupport;
 import net.minecraft.init.Blocks;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.BlockPos;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.WorldServer;
 
 /** Forge-specific world save toggle used by backup flow. */
