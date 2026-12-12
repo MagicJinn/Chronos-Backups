@@ -20,6 +20,9 @@ val rustNativeTargets =
         RustNativeTarget("windows", "aarch64", "rust_pruner.dll", "aarch64-pc-windows-msvc"),
         RustNativeTarget("linux", "x86_64", "librust_pruner.so", "x86_64-unknown-linux-gnu"),
         RustNativeTarget("linux", "aarch64", "librust_pruner.so", "aarch64-unknown-linux-gnu"),
+        // Bundled alongside glibc so Alpine / other musl JVMs can load rust-pruner (#48).
+        RustNativeTarget("linux-musl", "x86_64", "librust_pruner.so", "x86_64-unknown-linux-musl"),
+        RustNativeTarget("linux-musl", "aarch64", "librust_pruner.so", "aarch64-unknown-linux-musl"),
         RustNativeTarget("macos", "x86_64", "librust_pruner.dylib", "x86_64-apple-darwin"),
         RustNativeTarget("macos", "aarch64", "librust_pruner.dylib", "aarch64-apple-darwin"),
     )
@@ -90,7 +93,7 @@ fun isTestServersGradleInvocation(): Boolean =
     }
 
 fun useDockerForLinuxTarget(target: RustNativeTarget): Boolean {
-    if (target.osId != "linux") {
+    if (target.osId != "linux" && target.osId != "linux-musl") {
         return false
     }
     if (!rustCompileTargetsProvider.get().any { active -> active == target }) {
@@ -101,6 +104,10 @@ fun useDockerForLinuxTarget(target: RustNativeTarget): Boolean {
         return false
     }
     if (explicit?.equals("true", ignoreCase = true) == true) {
+        return true
+    }
+    // Host osId is always "linux". musl triples are never the Gradle host, so zigbuild them.
+    if (target.osId == "linux-musl") {
         return true
     }
     // linux-gnu is always built in an old-glibc container so the .so loads on older
@@ -123,60 +130,19 @@ fun runDockerRustBuild(target: RustNativeTarget) {
     val repo = layout.projectDirectory.asFile.absolutePath.replace('\\', '/')
     val dockerImage = rustLinuxDockerImageProvider.get()
     val glibcMax = rustLinuxGlibcMaxProvider.get()
-    val script =
-        if (target.rustTargetTriple == "x86_64-unknown-linux-gnu" ||
-            target.rustTargetTriple == "aarch64-unknown-linux-gnu"
-        ) {
-            val zigTarget =
-                when (target.rustTargetTriple) {
-                    "x86_64-unknown-linux-gnu" -> "x86_64-unknown-linux-gnu.$glibcMax"
-                    "aarch64-unknown-linux-gnu" -> "aarch64-unknown-linux-gnu.$glibcMax"
-                    else -> error("unexpected zig linux target: ${target.rustTargetTriple}")
-                }
-            """
-            #!/usr/bin/env bash
-            set -euo pipefail
-            ZIG_VER=0.13.0
-            ZIG_DIR=/tmp/zig-${'$'}ZIG_VER
-            if [ ! -x "${'$'}ZIG_DIR/zig" ]; then
-              echo "[chronos] Downloading Zig ${'$'}ZIG_VER to container /tmp..."
-              mkdir -p "${'$'}ZIG_DIR"
-              curl -fsSL "https://ziglang.org/download/${'$'}ZIG_VER/zig-linux-x86_64-${'$'}ZIG_VER.tar.xz" | tar -xJ -C "${'$'}ZIG_DIR" --strip-components=1
-            else
-              echo "[chronos] Reusing cached Zig in container /tmp"
-            fi
-            export PATH="${'$'}ZIG_DIR:/usr/local/cargo/bin:${'$'}PATH"
-            echo "[chronos] Ensuring Rust nightly..."
-            rustup toolchain install nightly --profile minimal
-            if ! command -v cargo-zigbuild >/dev/null 2>&1; then
-              echo "[chronos] Installing cargo-zigbuild..."
-              cargo +nightly install cargo-zigbuild --locked
-            else
-              echo "[chronos] Reusing cached cargo-zigbuild"
-            fi
-            echo "[chronos] Building rust-pruner for $zigTarget..."
-            cd /workspace/core/native/rust-pruner
-            cargo +nightly zigbuild --release --target "$zigTarget"
-            echo "[chronos] rust-pruner build finished"
-            """.trimIndent()
-        } else {
-            """
-            #!/usr/bin/env bash
-            set -euo pipefail
-            echo "[chronos] Ensuring Rust nightly..."
-            rustup toolchain install nightly --profile minimal
-            rustup target add ${target.rustTargetTriple} --toolchain nightly 2>/dev/null || true
-            echo "[chronos] Building rust-pruner for ${target.rustTargetTriple}..."
-            cd /workspace/core/native/rust-pruner
-            cargo +nightly build --release --target ${target.rustTargetTriple}
-            echo "[chronos] rust-pruner build finished"
-            """.trimIndent()
+    // Musl cdylib dynamic link flags live in core/native/rust-pruner/.cargo/config.toml.
+    val (scriptInRepo, rustTargetArg) =
+        when (target.rustTargetTriple) {
+            "x86_64-unknown-linux-gnu" ->
+                "scripts/rust-pruner-docker-zigbuild.sh" to "x86_64-unknown-linux-gnu.$glibcMax"
+            "aarch64-unknown-linux-gnu" ->
+                "scripts/rust-pruner-docker-zigbuild.sh" to "aarch64-unknown-linux-gnu.$glibcMax"
+            "x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl" ->
+                "scripts/rust-pruner-docker-zigbuild.sh" to target.rustTargetTriple
+            else ->
+                "scripts/rust-pruner-docker-cargo.sh" to target.rustTargetTriple
         }
-    val scriptFile =
-        layout.buildDirectory.file("tmp/rust-docker-${target.osId}-${target.archId}.sh").get().asFile
-    scriptFile.parentFile.mkdirs()
-    scriptFile.writeText(script.replace("\r\n", "\n"))
-    val scriptInContainer = "/workspace/build/tmp/rust-docker-${target.osId}-${target.archId}.sh"
+    val scriptInContainer = "/workspace/$scriptInRepo"
     logger.lifecycle(
         "Starting Docker rust-pruner build for ${target.rustTargetTriple} (image=$dockerImage). " +
             "First run downloads Zig and cargo-zigbuild and can take several minutes."
@@ -193,6 +159,7 @@ fun runDockerRustBuild(target: RustNativeTarget) {
             dockerImage,
             "bash",
             scriptInContainer,
+            rustTargetArg,
         )
             .redirectErrorStream(true)
             .start()
@@ -291,7 +258,7 @@ val buildRustTargetTasks =
                 commandLine(cargoCmd, "build", "--release", "--target", target.rustTargetTriple)
             }
         val dockerBuild =
-            if (target.osId == "linux") {
+            if (target.osId == "linux" || target.osId == "linux-musl") {
                 tasks.register("buildRust_${slug}_docker") {
                     group = "build"
                     description = "Builds rust-pruner for ${target.rustTargetTriple} in a Rust Docker container."

@@ -1,11 +1,15 @@
 package com.magicjinn.chronos.core;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
 
 /** JNI bridge to the rust native library. */
@@ -262,21 +266,117 @@ public final class RustPrunerBridge {
             if (loaded) {
                 return;
             }
-            String resourcePath = "/natives/" + osId() + "-" + archId() + "/" + nativeLibraryFileName();
-            try (InputStream in = RustPrunerBridge.class.getResourceAsStream(resourcePath)) {
-                if (in == null) {
-                    throw new IOException("Missing native rust-pruner resource: " + resourcePath);
+            List<String> candidates = nativeResourceCandidates();
+            IOException lastFailure = null;
+            for (int i = 0; i < candidates.size(); i++) {
+                String resourcePath = candidates.get(i);
+                try {
+                    loadNativeFromResource(resourcePath);
+                    if (i > 0) {
+                        ChronosLogger.warn(
+                                "Loaded rust-pruner fallback native " + resourcePath
+                                        + " after earlier candidate(s) failed.");
+                    }
+                    loaded = true;
+                    return;
+                } catch (IOException e) {
+                    lastFailure = e;
                 }
-                String suffix = nativeLibraryFileName();
-                int dot = suffix.lastIndexOf('.');
-                String ext = dot >= 0 ? suffix.substring(dot) : "";
-                Path extracted = Files.createTempFile("chronos-rust-pruner-", ext);
-                extracted.toFile().deleteOnExit();
-                Files.copy(in, extracted, StandardCopyOption.REPLACE_EXISTING);
+            }
+            if (lastFailure != null) {
+                throw lastFailure;
+            }
+            throw new IOException("Missing native rust-pruner resource for this platform.");
+        }
+    }
+
+    /**
+     * Preferred jar resource paths for this host. On Linux, prefer musl or glibc
+     * based on the libc mapped into the JVM, then try the other if load fails.
+     */
+    private static List<String> nativeResourceCandidates() {
+        String arch = archId();
+        String lib = nativeLibraryFileName();
+        List<String> out = new ArrayList<String>(2);
+        if ("linux".equals(osId())) {
+            String gnu = "/natives/linux-" + arch + "/" + lib;
+            String musl = "/natives/linux-musl-" + arch + "/" + lib;
+            if (isMuslLibc()) {
+                out.add(musl);
+                out.add(gnu);
+            } else {
+                out.add(gnu);
+                out.add(musl);
+            }
+            return out;
+        }
+        out.add("/natives/" + osId() + "-" + arch + "/" + lib);
+        return out;
+    }
+
+    private static void loadNativeFromResource(String resourcePath) throws IOException {
+        try (InputStream in = RustPrunerBridge.class.getResourceAsStream(resourcePath)) {
+            if (in == null) {
+                throw new IOException("Missing native rust-pruner resource: " + resourcePath);
+            }
+            String suffix = nativeLibraryFileName();
+            int dot = suffix.lastIndexOf('.');
+            String ext = dot >= 0 ? suffix.substring(dot) : "";
+            Path extracted = Files.createTempFile("chronos-rust-pruner-", ext);
+            extracted.toFile().deleteOnExit();
+            Files.copy(in, extracted, StandardCopyOption.REPLACE_EXISTING);
+            try {
                 System.load(extracted.toAbsolutePath().toString());
-                loaded = true;
+            } catch (UnsatisfiedLinkError e) {
+                throw new IOException(
+                        "Failed to load native rust-pruner from "
+                                + resourcePath
+                                + ": "
+                                + e.getMessage(),
+                        e);
             }
         }
+    }
+
+    /**
+     * True when the running JVM is linked against musl (Alpine and similar).
+     * Checks mapped libraries in {@code /proc/self/maps}, not whether musl files
+     * merely exist on disk (glibc hosts can install musl packages).
+     */
+    static boolean isMuslLibc() {
+        Path maps = Paths.get("/proc/self/maps");
+        if (Files.isRegularFile(maps)) {
+            try (BufferedReader reader = Files.newBufferedReader(maps, StandardCharsets.UTF_8)) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.toLowerCase().contains("musl")) {
+                        return true;
+                    }
+                }
+            } catch (IOException ignored) {
+                // fall through
+            }
+        }
+        return isAlpineOsRelease();
+    }
+
+    private static boolean isAlpineOsRelease() {
+        Path osRelease = Paths.get("/etc/os-release");
+        if (!Files.isRegularFile(osRelease)) {
+            return false;
+        }
+        try (BufferedReader reader = Files.newBufferedReader(osRelease, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String trimmed = line.trim();
+                if (trimmed.startsWith("ID=") && trimmed.toLowerCase().contains("alpine")) {
+                    return true;
+                }
+            }
+        } catch (IOException ignored) {
+            return false;
+        }
+        return false;
     }
 
     private static String osId() {
