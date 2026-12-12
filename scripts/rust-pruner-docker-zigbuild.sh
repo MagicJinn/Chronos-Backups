@@ -54,7 +54,34 @@ else
   echo "[chronos] Reusing cached cargo-zigbuild"
 fi
 
+# Default musl is +crt-static, which does not emit a usable JNI cdylib (.so).
+# Dynamic musl is required so librust_pruner.so actually appears under release/.
+if [[ "$RUSTUP_TARGET" == *-linux-musl ]]; then
+  export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=-crt-static"
+  echo "[chronos] musl cdylib: RUSTFLAGS=${RUSTFLAGS}"
+fi
+
 echo "[chronos] Building rust-pruner for ${ZIG_TARGET}..."
 cd /workspace/core/native/rust-pruner
 cargo +nightly zigbuild --release --target "${ZIG_TARGET}"
-echo "[chronos] rust-pruner build finished"
+
+# Prefer zig's glibcMax output dir when present, else the bare triple.
+LIB_NAME=librust_pruner.so
+LIB=""
+for candidate in \
+  "target/${ZIG_TARGET}/release/${LIB_NAME}" \
+  "target/${RUSTUP_TARGET}/release/${LIB_NAME}"
+do
+  if [[ -f "$candidate" ]]; then
+    LIB="$candidate"
+    break
+  fi
+done
+if [[ -z "$LIB" ]]; then
+  echo "[chronos] ERROR: ${LIB_NAME} missing after zigbuild ${ZIG_TARGET}" >&2
+  echo "[chronos] release dirs:" >&2
+  find target -type d -name release 2>/dev/null | sort >&2 || true
+  find target -name "${LIB_NAME}" 2>/dev/null | sort >&2 || true
+  exit 1
+fi
+echo "[chronos] rust-pruner build finished (${LIB})"

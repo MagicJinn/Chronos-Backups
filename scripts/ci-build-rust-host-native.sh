@@ -19,25 +19,32 @@ echo "[chronos] ${GRADLE[*]}"
 OUT=build/rust-pruner-ci-artifacts
 rm -rf "$OUT"
 mkdir -p "$OUT"
-shopt -s nullglob
-for release_dir in core/native/rust-pruner/target/*/release; do
-  triple="$(basename "$(dirname "$release_dir")")"
-  for lib in \
-    "$release_dir"/librust_pruner.so \
-    "$release_dir"/librust_pruner.dylib \
-    "$release_dir"/rust_pruner.dll
-  do
-    if [[ -f "$lib" ]]; then
-      mkdir -p "$OUT/$triple/release"
-      cp -v "$lib" "$OUT/$triple/release/"
-    fi
-  done
-done
+
+# Find final JNI libs anywhere under target/ (covers triple and triple.glibcMax).
+while IFS= read -r -d '' lib; do
+  rel="${lib#core/native/rust-pruner/target/}"
+  mkdir -p "$OUT/$(dirname "$rel")"
+  cp -v "$lib" "$OUT/$rel"
+done < <(find core/native/rust-pruner/target -type f \( \
+  -name 'librust_pruner.so' -o \
+  -name 'librust_pruner.dylib' -o \
+  -name 'rust_pruner.dll' \
+\) -print0)
 
 echo "[chronos] Collected:"
 find "$OUT" -type f | sort
 
 if [[ "$MATRIX_OS" == "ubuntu-latest" ]]; then
-  test -f "$OUT/x86_64-unknown-linux-musl/release/librust_pruner.so"
-  test -f "$OUT/aarch64-unknown-linux-musl/release/librust_pruner.so"
+  if ! find "$OUT" -type f -path '*/x86_64-unknown-linux-musl/release/librust_pruner.so' | grep -q .; then
+    echo "[chronos] ERROR: missing musl x86_64 librust_pruner.so" >&2
+    echo "[chronos] target tree (.so files):" >&2
+    find core/native/rust-pruner/target -name '*.so' 2>/dev/null | sort >&2 || true
+    exit 1
+  fi
+  if ! find "$OUT" -type f -path '*/aarch64-unknown-linux-musl/release/librust_pruner.so' | grep -q .; then
+    echo "[chronos] ERROR: missing musl aarch64 librust_pruner.so" >&2
+    echo "[chronos] target tree (.so files):" >&2
+    find core/native/rust-pruner/target -name '*.so' 2>/dev/null | sort >&2 || true
+    exit 1
+  fi
 fi
