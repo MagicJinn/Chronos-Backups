@@ -427,7 +427,8 @@ val generateChronosVersion by tasks.registering {
     inputs.file(chronosVersionTemplate)
     val outFile =
         chronosVersionSources.map { it.file("com/magicjinn/chronos/shell/ChronosVersion.java") }
-    outputs.file(outFile)
+    // Directory output so sourceSets.java.srcDir(task) wires compileJava, sourcesJar, etc.
+    outputs.dir(chronosVersionSources)
     doLast {
         val template = chronosVersionTemplate.asFile
         require(template.exists()) { "Missing ${template.absolutePath}" }
@@ -651,11 +652,9 @@ configure(packableSubprojects) {
         }
         extensions.configure<JavaPluginExtension> {
             sourceSets.named("main") {
-                java.srcDir(chronosVersionSources)
+                // Task as srcDir declares the generated output and task deps for all consumers.
+                java.srcDir(rootProject.tasks.named("generateChronosVersion"))
             }
-        }
-        tasks.named("compileJava").configure {
-            dependsOn(rootProject.tasks.named("generateChronosVersion"))
         }
     }
     afterEvaluate {
