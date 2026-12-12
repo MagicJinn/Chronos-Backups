@@ -1,0 +1,2 @@
+# Shell scripts run in Linux/Docker. CRLF breaks `set -o pipefail`.
+*.sh text eol=lf
