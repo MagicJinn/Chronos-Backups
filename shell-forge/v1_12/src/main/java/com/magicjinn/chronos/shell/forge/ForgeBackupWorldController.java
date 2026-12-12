@@ -21,10 +21,11 @@ public final class ForgeBackupWorldController implements BackupWorldController {
                 server,
                 () -> {
                     server.getPlayerList().saveAllPlayerData();
-                    // Full dimension flush to disk (closest to modern
-                    // MinecraftServer.saveEverything).
+                    // Queues Anvil chunk IO (closest to modern saveEverything without flush).
                     // true = suppress per-chunk save spam in logs during scheduled backups.
                     server.saveAllWorlds(true);
+                    // Drain ThreadedFileIOBase + close region handles before backup copy.
+                    LegacyForgeChunkIoFlush.drainQueuedChunkWrites(server.worlds);
                 });
     }
 
