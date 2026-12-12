@@ -28,6 +28,8 @@ public final class ForgeBackupWorldController implements BackupWorldController {
                 e.printStackTrace();
             }
         }
+        // saveAllChunks only queues ThreadedFileIOBase writes; wait before backup copy.
+        LegacyForgeChunkIoFlush.drainQueuedChunkWrites(worlds);
     }
 
     @Override
