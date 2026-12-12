@@ -3,6 +3,7 @@ package com.magicjinn.chronos.shell.paper;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
+import java.util.concurrent.CountDownLatch;
 
 /**
  * Routes tasks through Paper/Folia region schedulers when the runtime exposes
@@ -78,7 +79,7 @@ final class PaperSchedulers {
 
     private static void awaitRegionCompletion(
             Plugin plugin, World world, int chunkX, int chunkZ, Runnable task) {
-        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch latch = new CountDownLatch(1);
         Runnable wrapped = () -> {
             try {
                 task.run();
@@ -151,11 +152,24 @@ final class PaperSchedulers {
             task.run();
             return;
         }
-        Bukkit.getScheduler().runTask(plugin, task);
+        CountDownLatch latch = new CountDownLatch(1);
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            try {
+                task.run();
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Failed to schedule synchronous primary-thread task.", e);
+        }
     }
 
     private static void awaitCompletion(Plugin plugin, Runnable task) {
-        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch latch = new CountDownLatch(1);
         Runnable wrapped = () -> {
             try {
                 task.run();
