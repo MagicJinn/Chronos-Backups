@@ -38,7 +38,9 @@ These directories are not standalone projects, variant `build.gradle` files (fro
 - `v1_7_2/` - Only `ForgeShellMcManifest` (1.7.2 range). The `forge-line-1_7_2` variant compiles `v1_7_10` sources with this manifest (1.7.2 and 1.7.10 differ in launchwrapper/FML, a single 1.7.10-built jar must not run on 1.7.2). In `gradle/chronos-compile-groups.json`, compile group `minecraft_1_7_2` is present but `shouldBuild` is false until Unimined can remap FG2 1.7.2 (see [unimined/Unimined#184](https://github.com/unimined/Unimined/issues/184)). Set `shouldBuild` to `true` there to emit `variants/minecraft_1_7_2/forge-line-1_7_2` once tooling supports it.
 - `v1_8/` ... `v1_12/` - Old FML lifecycle and legacy commands, each folder holds what still differs by Minecraft version (`ForgeServerEnvironment`, `ForgeBackupWorldController`, `FMLSecurityManager`, `ForgeShellMcRange`, ...). Own `ForgeShellMessenger` under `v1_8/` (schedule API names differ from 1.7.10).
 - `v1_13/` - Transitional Forge (Brigadier + older event wiring).
-- `v1_14_v1_15/` - Forge 1.14-1.15: own `ChronosForgeMod`, reflective `Forge114*` adapters (safe across 1.14.2-1.14.4 remaps), and `Forge114CommandRegistrar`. Built with Mojmap kernel + TextComponent registrar.
+- `v1_14_early/` - Forge 1.14.2-1.14.3 MCP slice (compiled against 1.14.3 + MCP, no reflection).
+- `v1_14_v1_15/` - Forge 1.14.4-1.15 Mojmap mod entry + `Forge114CommandRegistrar`.
+- `v1_14_4-v1_15/` - Mojmap `Forge114ServerEnvironment` / `Forge114BackupWorldController` for the 1.14.4-1.15 jar.
 - `v1_16_mojmap/` / `v1_17_mojmap/` - Line-specific `ChronosForgeMod` (FML server lifecycle package differs: `fml.event.server` vs `fmlserverevents`). Share Mojmap kernel + TextComponent registrar.
 - `v1_19_mojmap/` - `ForgeCommandRegistrar` for `Component.literal` + `sendSuccess(Component, boolean)`. Shares Mojmap kernel + serverevents mod entrypoint.
 - `v1_20/` - `ForgeCommandRegistrar` for Supplier-based `sendSuccess`. Shares Mojmap kernel + serverevents mod entrypoint.
@@ -59,8 +61,8 @@ These directories are not standalone projects, variant `build.gradle` files (fro
 
 Brigadier dispatchers plus Forge/FML lifecycle for that era. Own `ChronosForgeMod`, command tree, environment, messenger, and backup controller, see sources under `v1_13/src`.
 
-### Mojmap-era lines: `v1_14_v1_15/` … `v1_20/`
+### Mojmap-era lines: `v1_14_early/`, `v1_14_v1_15/` / `v1_14_4-v1_15/`, … `v1_20/`
 
 - Shared wiring lives in the `forge-mojmap-*` trees above, plus `shell-mojmap` / `shell-brigadier` / `shell-shared`.
 - Line folders only hold what the Forge event or chat API still splits by version (`ChronosForgeMod` lifecycle packages, or `ForgeCommandRegistrar` `sendSuccess` overloads).
-- 1.14-1.15 also keep reflective world/env adapters under `v1_14_v1_15/` so one early-1.14 jar can still run on 1.14.2-1.14.3.
+- 1.14.2-1.14.3 use the MCP `v1_14_early` slice (direct APIs, no reflection). 1.14.4-1.15 use Mojmap adapters under `v1_14_4-v1_15/` with registrar/entry in `v1_14_v1_15/`.

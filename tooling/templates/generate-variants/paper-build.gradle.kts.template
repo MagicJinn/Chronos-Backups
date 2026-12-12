@@ -40,6 +40,8 @@ sourceSets.named("main") {
     )
 }
 
+{{paperRegionSchedulersKts}}
+
 tasks.processResources {
     inputs.property("version", project.version)
     inputs.property("mod_id", rootProject.findProperty("chronos.mod.id") as String)

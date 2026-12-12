@@ -47,15 +47,9 @@ jobs:
         if: runner.os != 'Windows'
         run: chmod +x gradlew
 
-      - name: Build host native rust-pruner
+      - name: Build and collect rust-pruner natives
         shell: bash
-        # On ubuntu-latest also zigbuild musl natives (Alpine / other musl JVMs, #48).
-        run: |
-          EXTRA_TARGETS=""
-          if [[ "${{ matrix.os }}" == "ubuntu-latest" ]]; then
-            EXTRA_TARGETS="-Pchronos.rust.extraTargets=linux-musl-x86_64,linux-musl-aarch64"
-          fi
-          ./gradlew buildRust $EXTRA_TARGETS --no-daemon
+        run: bash scripts/ci-build-rust-host-native.sh "${{ matrix.os }}"
         env:
           CHRONOS_VARIANT_GENERATION: "skip"
 
@@ -63,7 +57,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: rust-pruner-host-native-${{ matrix.os }}
-          path: core/native/rust-pruner/target/*/release/*
+          path: build/rust-pruner-ci-artifacts
           if-no-files-found: error
 
   build-all:

@@ -206,6 +206,7 @@ public final class GenerateVariants {
                         : "options.compilerArgs.addAll(listOf(\"--release\", \"" + compileRelease + "\"))");
         paperValues.put("paperCompileClasspathJvmAttrsKts",
                 paperCompileClasspathJvmAttrsKts(paperJava.toolchainMajor(), compileRelease));
+        paperValues.put("paperRegionSchedulersKts", paperRegionSchedulersBlock(mc));
         write(dir.resolve("build.gradle.kts"), renderTemplate("paperBuildGradleKts", paperValues));
 
         Path resources = dir.resolve("src/main/resources");
@@ -213,6 +214,52 @@ public final class GenerateVariants {
         Map<String, String> pluginYmlValues = new HashMap<>();
         pluginYmlValues.put("pluginYmlApiVersionLine", resolvePaperPluginYmlApiVersionLine(mc, loaderConfig));
         write(resources.resolve("plugin.yml"), renderTemplate("paperPluginYml", pluginYmlValues));
+    }
+
+    /**
+     * Paper/Folia region schedulers landed in paper-api around 1.20.1.
+     * Region-capable compile groups (reference MC >= 1.20, or year-based 26.x)
+     * replace the Bukkit-only {@code PaperSchedulers} with
+     * {@code shell-paper/region}. // TODO: Softcode this
+     */
+    private static String paperRegionSchedulersBlock(String mc) {
+        if (!paperSupportsRegionSchedulers(mc))
+            return "";
+
+        return """
+                sourceSets.named("main") {
+                    java.exclude { details ->
+                        val path = details.file.absolutePath.replace("\\\\", "/")
+                        path.contains("shell-paper/src/main/java") && details.name == "PaperSchedulers.java"
+                    }
+                    java.srcDir(rootProject.file("shell-paper/region/src/main/java"))
+                }
+                """;
+    }
+
+    private static boolean paperSupportsRegionSchedulers(String mc) {
+        if (isYearMinorMc(mc))
+            return true;
+
+        String[] p = mc.split("\\.");
+        try {
+            if (p.length >= 2 && "1".equals(p[0])) {
+                int minor = Integer.parseInt(p[1]);
+                if (minor > 20) {
+                    return true;
+                }
+                if (minor == 20) {
+                    if (p.length < 3) {
+                        return true;
+                    }
+                    int patch = Integer.parseInt(p[2]);
+                    return patch >= 1;
+                }
+            }
+        } catch (NumberFormatException ignored) {
+            // fall through
+        }
+        return false;
     }
 
     private static String resolvePaperApiDependency(String mc, Map<String, Object> loaderConfig) {

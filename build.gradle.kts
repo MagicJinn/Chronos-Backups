@@ -106,7 +106,8 @@ fun useDockerForLinuxTarget(target: RustNativeTarget): Boolean {
     if (explicit?.equals("true", ignoreCase = true) == true) {
         return true
     }
-    // Host osId is always "linux". musl triples are never the Gradle host, so zigbuild them.
+    // Musl always via Docker zigbuild. The zig wrapper strips rustc's
+    // -mfix-cortex-a53-843419 which zig cc rejects on aarch64.
     if (target.osId == "linux-musl") {
         return true
     }
@@ -746,8 +747,10 @@ configure(packableSubprojects) {
 val generateVariants =
     tasks.register("generateVariants") {
         group = "chronos"
-        description = "Cleans and regenerates variants/<compileGroup> via Java tooling."
-        dependsOn(cleanVariants)
+        description =
+            "Regenerates variants/<compileGroup> via Java tooling (in-place overwrite + prune).";
+        // Do not dependsOn(cleanVariants). Every settings bootstrap calls this task, and a full
+        // wipe races with concurrent Gradle daemons configuring the same project dirs.
         dependsOn(":tooling:runGenerateVariants")
     }
 

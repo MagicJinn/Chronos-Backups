@@ -16,7 +16,7 @@ else
   RUSTUP_TARGET="$ZIG_TARGET"
 fi
 
-if [ ! -x "${ZIG_DIR}/zig" ]; then
+if [ ! -x "${ZIG_DIR}/zig" ] && [ ! -x "${ZIG_DIR}/zig-real" ]; then
   echo "[chronos] Downloading Zig ${ZIG_VER} to container /tmp..."
   mkdir -p "${ZIG_DIR}"
   curl -fsSL "https://ziglang.org/download/${ZIG_VER}/zig-linux-x86_64-${ZIG_VER}.tar.xz" \
@@ -24,6 +24,23 @@ if [ ! -x "${ZIG_DIR}/zig" ]; then
 else
   echo "[chronos] Reusing cached Zig in container /tmp"
 fi
+
+# rustc passes Cortex-A53 errata flags that zig cc rejects. Drop them.
+if [ -x "${ZIG_DIR}/zig" ] && [ ! -x "${ZIG_DIR}/zig-real" ]; then
+  mv "${ZIG_DIR}/zig" "${ZIG_DIR}/zig-real"
+fi
+cat > "${ZIG_DIR}/zig" <<'WRAP'
+#!/usr/bin/env bash
+args=()
+for a in "$@"; do
+  case "$a" in
+    -mfix-cortex-a53-843419|-Wl,--fix-cortex-a53-843419|--fix-cortex-a53-843419) continue ;;
+    *) args+=("$a") ;;
+  esac
+done
+exec "$(dirname "$0")/zig-real" "${args[@]}"
+WRAP
+chmod +x "${ZIG_DIR}/zig"
 
 export PATH="${ZIG_DIR}:/usr/local/cargo/bin:${PATH}"
 echo "[chronos] Ensuring Rust nightly..."
@@ -37,7 +54,34 @@ else
   echo "[chronos] Reusing cached cargo-zigbuild"
 fi
 
+# Default musl is +crt-static, which does not emit a usable JNI cdylib (.so).
+# Dynamic musl is required so librust_pruner.so actually appears under release/.
+if [[ "$RUSTUP_TARGET" == *-linux-musl ]]; then
+  export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=-crt-static"
+  echo "[chronos] musl cdylib: RUSTFLAGS=${RUSTFLAGS}"
+fi
+
 echo "[chronos] Building rust-pruner for ${ZIG_TARGET}..."
 cd /workspace/core/native/rust-pruner
 cargo +nightly zigbuild --release --target "${ZIG_TARGET}"
-echo "[chronos] rust-pruner build finished"
+
+# Prefer zig's glibcMax output dir when present, else the bare triple.
+LIB_NAME=librust_pruner.so
+LIB=""
+for candidate in \
+  "target/${ZIG_TARGET}/release/${LIB_NAME}" \
+  "target/${RUSTUP_TARGET}/release/${LIB_NAME}"
+do
+  if [[ -f "$candidate" ]]; then
+    LIB="$candidate"
+    break
+  fi
+done
+if [[ -z "$LIB" ]]; then
+  echo "[chronos] ERROR: ${LIB_NAME} missing after zigbuild ${ZIG_TARGET}" >&2
+  echo "[chronos] release dirs:" >&2
+  find target -type d -name release 2>/dev/null | sort >&2 || true
+  find target -name "${LIB_NAME}" 2>/dev/null | sort >&2 || true
+  exit 1
+fi
+echo "[chronos] rust-pruner build finished (${LIB})"

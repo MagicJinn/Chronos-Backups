@@ -42,6 +42,7 @@
       "forgeBuildGradle112": "forge-build-1.12.gradle.template",
       "forgeBuildGradle113": "forge-build-1.13.gradle.template",
       "forgeBuildGradle114": "forge-build-1.14.gradle.template",
+      "forgeBuildGradle114Early": "forge-build-1.14-early.gradle.template",
       "forgeBuildGradle114Late": "forge-build-1.14-late.gradle.template",
       "forgeBuildGradle116": "forge-build-1.16.gradle.template",
       "forgeBuildGradle117": "forge-build-1.17.gradle.template",
@@ -288,18 +289,20 @@
     },
     {
       "id": "minecraft_1_14_early",
-      "description": "Forge jar for Minecraft 1.14.2-1.14.3 (compat slice; reflection only where unavoidable).",
+      "description": "Forge jar for Minecraft 1.14.2-1.14.3, compiled against 1.14.3 MCP.",
       "minecraftVersionPrefixes": [
         "1.14.2",
         "1.14.3"
       ],
       "forgeConfig": {
-        "referenceMinecraft": "1.14.4",
-        "forge": "28.2.28",
+        "referenceMinecraft": "1.14.3",
+        "forge": "27.0.60",
         "minecraftRange": "[1.14.2,1.14.4)",
         "archiveVersionTag": "1.14.2-1.14.3",
-        "buildTemplateKey": "forgeBuildGradle114",
-        "mappingsKind": "mojmap",
+        "buildTemplateKey": "forgeBuildGradle114Early",
+        "mappingsKind": "mcp",
+        "mcpChannel": "snapshot",
+        "mcpVersion": "20190719-1.14.3",
         "metadataTemplate": "forgeModsToml",
         "supportedVersions": [
           "1.14.2",
