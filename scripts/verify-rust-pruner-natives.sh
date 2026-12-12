@@ -14,6 +14,8 @@ EXPECTED=(
   "natives/windows-aarch64/rust_pruner.dll"
   "natives/linux-x86_64/librust_pruner.so"
   "natives/linux-aarch64/librust_pruner.so"
+  "natives/linux-musl-x86_64/librust_pruner.so"
+  "natives/linux-musl-aarch64/librust_pruner.so"
   "natives/macos-aarch64/librust_pruner.dylib"
 )
 

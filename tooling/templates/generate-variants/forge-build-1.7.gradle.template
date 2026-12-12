@@ -107,6 +107,7 @@ sourceSets.main.java.srcDirs(
     rootProject.file('core/src/main/java'),
     rootProject.file('shell-shared/src/main/java'),
     rootProject.file('shell-forge/forge-shared-command-registrar/src/main/java'),
+    rootProject.file('shell-forge/forge-common-1_7-1_12/src/main/java'),
 )
 {{forge17LineSourcesGroovy}}
 
@@ -152,10 +153,13 @@ eula=true
     }
 }
 
-tasks.named('runServer', JavaExec).configure {
-    dependsOn chronosPrepareForgeRunServer
-    args '--nogui'
-    doFirst {
+/**
+ * Google API client pulls a modern Guava that drops {@code CharMatcher.JAVA_LETTER_OR_DIGIT}.
+ * Forge 1.7-1.11 still need the old field. Prefer Forge's guava-17 on the boot classpath for
+ * both runClient and runServer so LaunchWrapper/FML see one Guava.
+ */
+def chronosPinFg2GuavaBootClasspath = { JavaExec task ->
+    task.doFirst {
         def guavaJars = classpath.files.findAll {
             it.name.toLowerCase().contains('guava') && it.name.toLowerCase().endsWith('.jar')
         }
@@ -166,10 +170,21 @@ tasks.named('runServer', JavaExec).configure {
             }
             jvmArgs("-Xbootclasspath/a:${primaryGuava.absolutePath}")
             logger.lifecycle(
-                    'Chronos: moved Guava to boot classpath for FG2 runServer classloader consistency (selected {}, removed {})',
+                    'Chronos: moved Guava to boot classpath for FG2 {} classloader consistency (selected {}, removed {})',
+                    task.name,
                     primaryGuava.name,
                     guavaJars.collect { it.name }.join(', ')
             )
         }
     }
+}
+
+tasks.named('runClient', JavaExec).configure {
+    chronosPinFg2GuavaBootClasspath(it)
+}
+
+tasks.named('runServer', JavaExec).configure {
+    dependsOn chronosPrepareForgeRunServer
+    args '--nogui'
+    chronosPinFg2GuavaBootClasspath(it)
 }

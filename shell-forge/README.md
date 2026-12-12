@@ -16,6 +16,7 @@ These directories are not standalone projects, variant `build.gradle` files (fro
 
 | Directory | Role |
 |-|-|
+| `forge-common-1_7-1_12/` | Shared `LegacyForgeChunkIoFlush` (`WorldServer.flush` after `saveAllChunks` / `saveAllWorlds`) so ThreadedFileIOBase finishes before backup copy. |
 | `forge-common-1_8-1_12/` | Shared `ChronosForgeMod` for old FML (`@Mod`, `FMLServerStartedEvent`, ...). Each line under `v1_8`-`v1_12` still supplies `ForgeShellMcRange` (compile-time `acceptedMinecraftVersions` for `@Mod`). |
 | `forge-shared-command-registrar/` | Single `ForgeCommandRegistrar` for all pre-1.13 Forge lines. Kept separate from `forge-common-1_8-1_12` so `v1_7_10` does not pull in the shared `ChronosForgeMod`. |
 | `forge-common-1_9-1_10/` | Shared `ForgeShellMessenger` for 1.9 and 1.10 (uses `/tellraw` command). |
@@ -60,8 +61,8 @@ These directories are not standalone projects, variant `build.gradle` files (fro
 
 Brigadier dispatchers plus Forge/FML lifecycle for that era. Own `ChronosForgeMod`, command tree, environment, messenger, and backup controller, see sources under `v1_13/src`.
 
-### Mojmap-era lines: `v1_14_v1_15/` … `v1_20/`
+### Mojmap-era lines: `v1_14_early/`, `v1_14_v1_15/` / `v1_14_4-v1_15/`, … `v1_20/`
 
 - Shared wiring lives in the `forge-mojmap-*` trees above, plus `shell-mojmap` / `shell-brigadier` / `shell-shared`.
 - Line folders only hold what the Forge event or chat API still splits by version (`ChronosForgeMod` lifecycle packages, or `ForgeCommandRegistrar` `sendSuccess` overloads).
-- 1.14-1.15 also keep reflective world/env adapters under `v1_14_v1_15/` so one early-1.14 jar can still run on 1.14.2-1.14.3.
+- 1.14.2-1.14.3 use the MCP `v1_14_early` slice (direct APIs, no reflection). 1.14.4-1.15 use Mojmap adapters under `v1_14_4-v1_15/` with registrar/entry in `v1_14_v1_15/`.

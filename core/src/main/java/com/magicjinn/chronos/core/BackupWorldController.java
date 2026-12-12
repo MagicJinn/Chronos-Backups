@@ -9,8 +9,10 @@ public interface BackupWorldController {
     boolean setWorldSavingDisabled(Object serverHandle, boolean disabled);
 
     /**
-     * Flushes world data before a backup. Returns {@code false} while work is still
-     * in progress and must be retried on a later server tick.
+     * Flushes world data before a backup. Implementations must ensure chunk/level
+     * bytes are durable on disk before returning {@code true} (not merely queued
+     * on a background IO thread). Returns {@code false} while work is still in
+     * progress and must be retried on a later server tick.
      */
     default boolean prepareWorldFlush(Object serverHandle) {
         saveAllWorldData(serverHandle);
