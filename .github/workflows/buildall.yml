@@ -101,7 +101,8 @@ jobs:
         run: bash scripts/verify-rust-pruner-natives.sh
 
       - name: Compress jars with 7z
-        run: 7z a -t7z -mx=9 -m0=lzma2 build/chronos-build-jars.7z build/libs/*.jar
+        working-directory: build/libs
+        run: 7z a -t7z -mx=9 -m0=lzma2 ../chronos-build-jars.7z *.jar
 
       - name: Upload built jars
         uses: actions/upload-artifact@v7
