@@ -27,17 +27,33 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
  * Kept in {@code shell-brigadier} (not {@code shell-shared}) so Forge 1.12
  * variants, which do not put Brigadier on the compile classpath, can still
  * compile shared sources.
+ *
+ * <p>
+ * Minecraft 26.4+ serializable argument types are installed at runtime by
+ * {@link #installMcSerializableArgs(McSerializableArgs)} from the 26.x
+ * Mojmap shell (no {@code Class.forName}).
  */
 public final class ChronosBrigadier {
-    /**
-     * Minecraft 26.4+ replaced raw Brigadier argument types with serializable
-     * wrappers. Present only when {@link ChronosMcSerializableArgs} is on the
-     * classpath and links (26.4+). Older 26.x jars that still ship the helper
-     * fall back to Brigadier if those Minecraft classes are missing.
-     */
-    private static final boolean USE_MC_SERIALIZABLE_ARGS = mcSerializableArgsAvailable();
+    private static volatile McSerializableArgs mcSerializableArgs;
 
-    private ChronosBrigadier() {
+    /**
+     * Minecraft 26.4+ serializable Brigadier pieces. Installed only when those
+     * Minecraft classes are present (see {@code ChronosMcSerializableArgs}).
+     */
+    public interface McSerializableArgs {
+        ArgumentType<Integer> integer();
+
+        ArgumentType<String> word();
+
+        Predicate<?> chronosRequires();
+    }
+
+    /**
+     * Installs 26.4+ serializable argument helpers. No-op safe to skip on older
+     * Minecraft jars that never call this.
+     */
+    public static void installMcSerializableArgs(McSerializableArgs args) {
+        mcSerializableArgs = args;
     }
 
     /**
@@ -76,7 +92,7 @@ public final class ChronosBrigadier {
                     return hooks.successReturnCode();
                 });
         // Raw SuggestionProvider lambdas are also rejected by 26.4 SuggestionBox.
-        if (!USE_MC_SERIALIZABLE_ARGS) {
+        if (!usesMcSerializableArgs()) {
             exportTag.suggests((ctx, builder) -> suggestExportTags(builder));
         }
 
@@ -182,49 +198,30 @@ public final class ChronosBrigadier {
 
     @SuppressWarnings("unchecked")
     private static <S> Predicate<S> requirementPredicate(Hooks<S> hooks) {
-        if (USE_MC_SERIALIZABLE_ARGS) {
-            return (Predicate<S>) invokeMcSerializable("chronosRequires");
-        }
+        McSerializableArgs args = mcSerializableArgs;
+        if (args != null)
+            return (Predicate<S>) args.chronosRequires();
+
         return hooks::mayExecuteChronos;
     }
 
-    @SuppressWarnings("unchecked")
     private static ArgumentType<Integer> integerArgument() {
-        if (USE_MC_SERIALIZABLE_ARGS) {
-            return (ArgumentType<Integer>) invokeMcSerializable("integer");
-        }
+        McSerializableArgs args = mcSerializableArgs;
+        if (args != null)
+            return args.integer();
+
         return IntegerArgumentType.integer();
     }
 
-    @SuppressWarnings("unchecked")
     private static ArgumentType<String> wordArgument() {
-        if (USE_MC_SERIALIZABLE_ARGS) {
-            return (ArgumentType<String>) invokeMcSerializable("word");
-        }
+        McSerializableArgs args = mcSerializableArgs;
+        if (args != null)
+            return args.word();
+
         return StringArgumentType.word();
     }
 
-    private static boolean mcSerializableArgsAvailable() {
-        try {
-            // The helper class ships in all 26.x jars, but IntegerArgument / StringArgument
-            // only exist on 26.4+.
-            Class.forName("com.magicjinn.chronos.shell.ChronosMcSerializableArgs")
-                    .getMethod("integer")
-                    .invoke(null);
-            return true;
-        } catch (Throwable t) {
-            // ClassNotFoundException, NoClassDefFoundError, InvocationTargetException, etc.
-            return false;
-        }
-    }
-
-    private static Object invokeMcSerializable(String method) {
-        try {
-            return Class.forName("com.magicjinn.chronos.shell.ChronosMcSerializableArgs")
-                    .getMethod(method)
-                    .invoke(null);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("ChronosMcSerializableArgs." + method + "()", e);
-        }
+    private static boolean usesMcSerializableArgs() {
+        return mcSerializableArgs != null;
     }
 }

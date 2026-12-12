@@ -1,6 +1,7 @@
 package com.magicjinn.chronos.shell.mojmap.common;
 
 import com.magicjinn.chronos.core.ShellMessenger;
+import com.magicjinn.chronos.shell.ChronosMcSerializableArgs;
 import java.util.function.Supplier;
 import net.minecraft.server.MinecraftServer;
 
@@ -9,6 +10,11 @@ import net.minecraft.server.MinecraftServer;
  * Chronos only invokes this from the server tick drain.
  */
 public final class MojmapShellMessenger implements ShellMessenger {
+    static {
+        // Eager-load so ChronosBrigadier gets 26.4+ args before command registration.
+        ChronosMcSerializableArgs.installIfAvailable();
+    }
+
     private final Supplier<MinecraftServer> server;
 
     public MojmapShellMessenger(Supplier<MinecraftServer> server) {

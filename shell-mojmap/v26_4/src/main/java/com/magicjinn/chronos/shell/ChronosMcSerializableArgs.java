@@ -11,12 +11,50 @@ import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.server.permissions.PermissionCheck;
 
 /**
- * Minecraft 26.4+ serializable Brigadier pieces. Loaded reflectively from
- * {@link ChronosBrigadier} so older MC versions keep using raw Brigadier types,
- * and Fabric remapping rewrites these Minecraft references in this class's
- * bytecode (string-based {@code Class.forName} of Minecraft classes would not).
+ * Minecraft 26.4+ serializable Brigadier pieces. Installed into
+ * {@link ChronosBrigadier} when this class loads (26.x jars include
+ * {@code shell-mojmap/v26_4}). Older 26.x runtimes missing
+ * {@code IntegerArgument} / {@code StringArgument} leave Brigadier on raw
+ * types via {@link NoClassDefFoundError}. Fabric remapping rewrites these
+ * Minecraft references in this class's bytecode.
  */
 public final class ChronosMcSerializableArgs {
+    static {
+        installIfAvailable();
+    }
+
+    /**
+     * Probes 26.4+ argument classes and installs them into
+     * {@link ChronosBrigadier} when linkage succeeds.
+     */
+    public static void installIfAvailable() {
+        try {
+            ChronosBrigadier.McSerializableArgs bridge = new ChronosBrigadier.McSerializableArgs() {
+                @Override
+                public ArgumentType<Integer> integer() {
+                    return IntegerArgument.integer();
+                }
+
+                @Override
+                public ArgumentType<String> word() {
+                    return StringArgument.word();
+                }
+
+                @Override
+                public Predicate<?> chronosRequires() {
+                    return ChronosMcSerializableArgs.chronosRequires();
+                }
+            };
+            // Force-link IntegerArgument / StringArgument / permission types now.
+            bridge.integer();
+            bridge.word();
+            bridge.chronosRequires();
+            ChronosBrigadier.installMcSerializableArgs(bridge);
+        } catch (NoClassDefFoundError | ExceptionInInitializerError ignored) {
+            // 26.1-26.3, helper ships, serializable MC arg classes do not.
+        }
+    }
+
     public static ArgumentType<Integer> integer() {
         return IntegerArgument.integer();
     }

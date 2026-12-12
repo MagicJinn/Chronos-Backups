@@ -7,5 +7,6 @@ Each release is built and named `-plugin.jar`. The same artifact runs on every l
 - `ChronosPaperPlugin.java` - plugin entrypoint, lifecycle, tick bridge
 - `PaperServerEnvironment` / `PaperBackupWorldController` - stable Bukkit server and world APIs
 - `PaperCommands` - `/chronos` via `LegacyCommandSupport` (works pre- and post-Brigadier)
+- `PaperSchedulers` - BukkitScheduler by default; region-capable compile groups (reference MC 1.20.1+) replace it with `shell-paper/region` (direct Paper/Folia scheduler APIs, no reflection)
 
 No NMS or Mojmap. Most lines compile against the matching `paper-api` coordinate. 1.7.10 and 1.8 use the closest hosted `spigot-api` because those Paper API artifacts are no longer on Maven. On legacy CraftBukkit/Paper, `Bukkit.dispatchCommand` and RCON expect commands without a leading `/`.

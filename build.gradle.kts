@@ -657,6 +657,10 @@ configure(packableSubprojects) {
         tasks.named("compileJava").configure {
             dependsOn(rootProject.tasks.named("generateChronosVersion"))
         }
+        // sourcesJar packs the same generated ChronosVersion.java source root.
+        tasks.matching { it.name == "sourcesJar" }.configureEach {
+            dependsOn(rootProject.tasks.named("generateChronosVersion"))
+        }
     }
     afterEvaluate {
         // Fabric JiJ + legacy Forge flatten need configurations created by the variant buildscript.
@@ -769,8 +773,10 @@ configure(packableSubprojects) {
 val generateVariants =
     tasks.register("generateVariants") {
         group = "chronos"
-        description = "Cleans and regenerates variants/<compileGroup> via Java tooling."
-        dependsOn(cleanVariants)
+        description =
+            "Regenerates variants/<compileGroup> via Java tooling (in-place overwrite + prune).";
+        // Do not dependsOn(cleanVariants). Every settings bootstrap calls this task, and a full
+        // wipe races with concurrent Gradle daemons configuring the same project dirs.
         dependsOn(":tooling:runGenerateVariants")
     }
 

@@ -89,6 +89,11 @@ public final class GoogleDrive implements CloudIntegration {
     /**
      * Force-resolve Drive HTTP / OpenCensus / gRPC classes without OAuth.
      * Logs a fixed success line for testServers readyMarkers.
+     * 
+     * <p>
+     * {@code Class.forName} is intentional here. After Forge jar-relocation the
+     * probe must initialize the relocated names on this classloader. Not Minecraft
+     * API bridging.
      */
     @Override
     public void probeClasspath() {

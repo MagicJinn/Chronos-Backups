@@ -18,10 +18,10 @@ import net.minecraftforge.fml.event.server.FMLServerStoppedEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
 /**
- * Forge 1.14-1.15: Brigadier via
- * {@link FMLServerStartingEvent#getCommandDispatcher()}.
- * Uses {@link Forge114ServerEnvironment} / {@link Forge114BackupWorldController} so one
- * 1.14.4-built jar still runs on 1.14.2-1.14.3 Forge servers.
+ * Forge 1.14.4-1.15 Mojmap entry. Brigadier via
+ * {@link FMLServerStartingEvent#getCommandDispatcher()}. World/env adapters
+ * come from {@code v1_14_4-v1_15}. Forge 1.14.2-1.14.3 uses the MCP slice in
+ * {@code v1_14_early} instead.
  */
 @Mod(ChronosForgeMod.MOD_ID)
 public final class ChronosForgeMod {
