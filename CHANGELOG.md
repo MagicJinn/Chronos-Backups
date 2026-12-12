@@ -5,6 +5,7 @@ This page documents the changes and fixes made in Chronos Backups, in reverse ch
 ## 1.2.1
 
 - Fix Forge 1.7.10-1.12 showing mod version as `@VERSION@` instead of the real version
+- Add before and after filesize to "Backup completed" message
 
 ## 1.2.0
 

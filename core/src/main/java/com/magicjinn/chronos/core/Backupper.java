@@ -775,6 +775,7 @@ public final class Backupper {
                             outCopied);
                     run.context.logInfo(
                             "Chronos backups: finished copying " + outCopied[0] + " files into cache.");
+                    run.worldBytes = directorySizeBytes(run.cacheSnapshotPath);
                 } else {
                     run.context.logInfo(
                             "Chronos backups: copying world to backup folder...");
@@ -792,6 +793,7 @@ public final class Backupper {
                     run.context.logInfo(
                             "Chronos backups: finished copying " + outCopied[0]
                                     + " files into backup folder.");
+                    run.worldBytes = directorySizeBytes(run.folderOutputPath);
                 }
 
                 run.copyComplete = true;
@@ -837,11 +839,14 @@ public final class Backupper {
                         writeArchiveSnapshot(
                                 run.cacheSnapshotPath, run.zipOutputPath, sevenZ, 0, pruneThreads);
                     }
+                    run.archiveBytes = Files.size(run.zipOutputPath);
                 } else if (cfg.pruneChunks) {
                     run.context.logInfo("Chronos backups: pruning snapshot in backup folder...");
                     pruneSnapshotSaveRoots(run, snapshotRoot);
+                    run.archiveBytes = directorySizeBytes(run.folderOutputPath);
                 } else {
                     run.context.logInfo("Chronos backups: snapshot pruning disabled by config.");
+                    run.archiveBytes = run.worldBytes;
                 }
 
                 run.backupFinishedSuccessfully = true;
@@ -941,7 +946,16 @@ public final class Backupper {
                         run.context.logInfo(
                                 "Chronos backup completed in " + duration + ": " + run.folderOutputPath);
                     }
-                    run.context.sendChat("Backup completed in " + duration + ".");
+
+                    String backupFinishedSummary = "Backup completed in " + duration + ".";
+                    // In git mode, size is not calculated in the traditional sense, so we don't
+                    // need to show the size change
+                    if (run.compressionMethod != CompressionMethod.GIT) {
+                        backupFinishedSummary += " (" + formatByteSize(run.worldBytes) + " ➔ "
+                                + formatByteSize(run.archiveBytes) + ")";
+                    }
+                    run.context.sendChat(backupFinishedSummary);
+
                     // Skip sync if a speedtest is in progress
                     if (!isSpeedtestSessionActive())
                         CloudSync.requestSync();
@@ -1102,6 +1116,10 @@ public final class Backupper {
          * time. To prevent printing a wrong duration (that includes sync/push time)
          */
         long durationEndNanos;
+        /** Copied world bytes after blacklist filter, before prune/compress. */
+        long worldBytes;
+        /** Final backup artifact bytes (archive file or folder snapshot). */
+        long archiveBytes;
         boolean attemptedSavingPause;
         volatile boolean copyComplete;
         volatile boolean savesRestoredOnMainThread;
@@ -1250,6 +1268,42 @@ public final class Backupper {
         long mins = (long) (seconds / 60);
         double remainderSeconds = seconds - mins * 60;
         return String.format(Locale.ROOT, "%d min %.1f s", mins, remainderSeconds);
+    }
+
+    /**
+     * Calculates the total size of all files in the given directory.
+     * 
+     * @param root The directory to calculate the size of
+     * @return The total size of all files in the directory
+     */
+    private static long directorySizeBytes(Path root) throws IOException {
+        if (root == null || !Files.exists(root))
+            return 0L;
+        final long[] total = new long[1];
+        Files.walkFileTree(
+                root,
+                new SimpleFileVisitor<Path>() {
+                    @Override
+                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                        total[0] += attrs.size();
+                        return FileVisitResult.CONTINUE;
+                    }
+                });
+        return total[0];
+    }
+
+    private static String formatByteSize(long bytes) {
+        if (bytes < 0L)
+            bytes = 0L;
+        double value = bytes;
+        String[] prefixes = { "", "K", "M", "G", "T" };
+        int unit = 0;
+        while (value >= 1024.0 && unit < prefixes.length - 1) {
+            value /= 1024.0;
+            unit++;
+        }
+        String format = unit == 0 || value >= 100.0 ? "%.0f %sB" : "%.1f %sB";
+        return String.format(Locale.ROOT, format, value, prefixes[unit]);
     }
 
     /**
