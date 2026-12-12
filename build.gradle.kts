@@ -142,7 +142,18 @@ fun runDockerRustBuild(target: RustNativeTarget) {
             else ->
                 "scripts/rust-pruner-docker-cargo.sh" to target.rustTargetTriple
         }
-    val scriptInContainer = "/workspace/$scriptInRepo"
+    // Windows checkouts often keep CRLF in *.sh. Bash then fails on `set -o pipefail`.
+    // Always stage an LF copy under build/tmp for the container.
+    val sourceScript = rootProject.file(scriptInRepo)
+    require(sourceScript.isFile) { "Missing Docker rust script: ${sourceScript.absolutePath}" }
+    val stagedScript =
+        layout.buildDirectory.file("tmp/rust-docker-${target.osId}-${target.archId}.sh").get().asFile
+    stagedScript.parentFile.mkdirs()
+    stagedScript.writeText(
+        sourceScript.readText(Charsets.UTF_8).replace("\r\n", "\n").replace("\r", "\n"),
+        Charsets.UTF_8,
+    )
+    val scriptInContainer = "/workspace/build/tmp/rust-docker-${target.osId}-${target.archId}.sh"
     logger.lifecycle(
         "Starting Docker rust-pruner build for ${target.rustTargetTriple} (image=$dockerImage). " +
             "First run downloads Zig and cargo-zigbuild and can take several minutes."
