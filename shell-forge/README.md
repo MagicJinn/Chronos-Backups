@@ -16,6 +16,7 @@ These directories are not standalone projects, variant `build.gradle` files (fro
 
 | Directory | Role |
 |-|-|
+| `forge-common-1_7-1_12/` | Shared `LegacyForgeChunkIoFlush` (`WorldServer.flush` after `saveAllChunks` / `saveAllWorlds`) so ThreadedFileIOBase finishes before backup copy. |
 | `forge-common-1_8-1_12/` | Shared `ChronosForgeMod` for old FML (`@Mod`, `FMLServerStartedEvent`, ...). Each line under `v1_8`-`v1_12` still supplies `ForgeShellMcRange` (compile-time `acceptedMinecraftVersions` for `@Mod`). |
 | `forge-shared-command-registrar/` | Single `ForgeCommandRegistrar` for all pre-1.13 Forge lines. Kept separate from `forge-common-1_8-1_12` so `v1_7_10` does not pull in the shared `ChronosForgeMod`. |
 | `forge-common-1_9-1_10/` | Shared `ForgeShellMessenger` for 1.9 and 1.10 (uses `/tellraw` command). |

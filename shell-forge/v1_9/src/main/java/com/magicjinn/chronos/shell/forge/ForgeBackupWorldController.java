@@ -27,11 +27,13 @@ public final class ForgeBackupWorldController implements BackupWorldController {
                         }
                         try {
                             world.saveAllChunks(true, null);
-                        }catch (Exception e) {
+                        } catch (Exception e) {
                             System.err.println("Exception while saving world chunks: " + e.getMessage());
                             e.printStackTrace();
                         }
                     }
+                    // saveAllChunks only queues ThreadedFileIOBase writes; wait before backup copy.
+                    LegacyForgeChunkIoFlush.drainQueuedChunkWrites(worlds);
                 });
     }
 
