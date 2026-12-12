@@ -16,7 +16,7 @@ else
   RUSTUP_TARGET="$ZIG_TARGET"
 fi
 
-if [ ! -x "${ZIG_DIR}/zig" ]; then
+if [ ! -x "${ZIG_DIR}/zig" ] && [ ! -x "${ZIG_DIR}/zig-real" ]; then
   echo "[chronos] Downloading Zig ${ZIG_VER} to container /tmp..."
   mkdir -p "${ZIG_DIR}"
   curl -fsSL "https://ziglang.org/download/${ZIG_VER}/zig-linux-x86_64-${ZIG_VER}.tar.xz" \
@@ -24,6 +24,23 @@ if [ ! -x "${ZIG_DIR}/zig" ]; then
 else
   echo "[chronos] Reusing cached Zig in container /tmp"
 fi
+
+# rustc passes Cortex-A53 errata flags that zig cc rejects. Drop them.
+if [ -x "${ZIG_DIR}/zig" ] && [ ! -x "${ZIG_DIR}/zig-real" ]; then
+  mv "${ZIG_DIR}/zig" "${ZIG_DIR}/zig-real"
+fi
+cat > "${ZIG_DIR}/zig" <<'WRAP'
+#!/usr/bin/env bash
+args=()
+for a in "$@"; do
+  case "$a" in
+    -mfix-cortex-a53-843419|-Wl,--fix-cortex-a53-843419|--fix-cortex-a53-843419) continue ;;
+    *) args+=("$a") ;;
+  esac
+done
+exec "$(dirname "$0")/zig-real" "${args[@]}"
+WRAP
+chmod +x "${ZIG_DIR}/zig"
 
 export PATH="${ZIG_DIR}:/usr/local/cargo/bin:${PATH}"
 echo "[chronos] Ensuring Rust nightly..."

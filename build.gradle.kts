@@ -106,13 +106,10 @@ fun useDockerForLinuxTarget(target: RustNativeTarget): Boolean {
     if (explicit?.equals("true", ignoreCase = true) == true) {
         return true
     }
-    // Musl: same-arch uses host musl-gcc. Zig cross for aarch64-musl dies on rustc's
-    // -mfix-cortex-a53-843419. Only x86_64-musl may still zig-cross when needed.
+    // Musl always via Docker zigbuild. The zig wrapper strips rustc's
+    // -mfix-cortex-a53-843419 which zig cc rejects on aarch64.
     if (target.osId == "linux-musl") {
-        if (currentArchId() == target.archId) {
-            return false
-        }
-        return target.archId == "x86_64"
+        return true
     }
     // linux-gnu is always built in an old-glibc container so the .so loads on older
     // dedicated-server images (e.g. itzg/minecraft-server:java8 ships glibc 2.31).

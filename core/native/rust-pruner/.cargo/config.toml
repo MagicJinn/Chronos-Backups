@@ -1,8 +1,0 @@
-# Dynamic musl so a musl JVM can dlopen the cdylib. musl-gcc links against system musl.
-[target.x86_64-unknown-linux-musl]
-linker = "musl-gcc"
-rustflags = ["-C", "target-feature=-crt-static"]
-
-[target.aarch64-unknown-linux-musl]
-linker = "musl-gcc"
-rustflags = ["-C", "target-feature=-crt-static"]

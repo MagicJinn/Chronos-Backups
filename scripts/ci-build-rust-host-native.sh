@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI helper: build host rust-pruner (plus same-arch musl on Ubuntu) and stage
+# CI helper: build host rust-pruner (plus musl on ubuntu-latest via zig) and stage
 # JNI libs under build/rust-pruner-ci-artifacts/<triple>/release/ for upload.
 # Usage: ci-build-rust-host-native.sh <matrix-os>
 set -euo pipefail
@@ -9,23 +9,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 GRADLE=(./gradlew buildRust --no-daemon)
-REQUIRE_MUSL_ARCH=""
-
-case "$MATRIX_OS" in
-  ubuntu-latest)
-    sudo apt-get update -qq
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq musl-tools
-    GRADLE+=(-PchronosRustExtraTargets=linux-musl-x86_64)
-    REQUIRE_MUSL_ARCH=x86_64
-    ;;
-  ubuntu-24.04-arm)
-    sudo apt-get update -qq
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq musl-tools
-    GRADLE+=(-PchronosRustExtraTargets=linux-musl-aarch64)
-    REQUIRE_MUSL_ARCH=aarch64
-    ;;
-esac
-
+if [[ "$MATRIX_OS" == "ubuntu-latest" ]]; then
+  # Both musl arches zig-cross from x86. aarch64 needs the zig errata-flag filter.
+  GRADLE+=(-PchronosRustExtraTargets=linux-musl-x86_64,linux-musl-aarch64)
+fi
 echo "[chronos] ${GRADLE[*]}"
 "${GRADLE[@]}"
 
@@ -50,6 +37,7 @@ done
 echo "[chronos] Collected:"
 find "$OUT" -type f | sort
 
-if [[ -n "$REQUIRE_MUSL_ARCH" ]]; then
-  test -f "$OUT/${REQUIRE_MUSL_ARCH}-unknown-linux-musl/release/librust_pruner.so"
+if [[ "$MATRIX_OS" == "ubuntu-latest" ]]; then
+  test -f "$OUT/x86_64-unknown-linux-musl/release/librust_pruner.so"
+  test -f "$OUT/aarch64-unknown-linux-musl/release/librust_pruner.so"
 fi
