@@ -449,7 +449,7 @@
     },
     {
       "id": "minecraft_26",
-      "description": "Fabric, NeoForge, and Paper plugin jars (Paper/Spigot/Purpur/Bukkit/Folia) for Minecraft 26.1-26.4 (same Mojmap shells).",
+      "description": "Fabric, NeoForge, and Paper plugin jars (Paper/Spigot/Purpur/Bukkit/Folia) for Minecraft 26.1-26.4.1 (same Mojmap shells).",
       "jarTargetLabel": "26.x",
       "minecraftVersionPrefixes": [
         "26.1",
@@ -458,9 +458,9 @@
         "26.4"
       ],
       "fabricConfig": {
-        "referenceMinecraft": "26.4",
+        "referenceMinecraft": "26.4.1-rc-2",
         "fabricLoader": "0.20.1",
-        "fabricApi": "0.169.2+26.4",
+        "fabricApi": "0.169.4+26.4.1",
         "minecraftDep": ">=26.1 <26.5",
         "archiveVersionTag": "26.x",
         "supportedVersions": [
@@ -469,15 +469,16 @@
           "26.1.2",
           "26.2",
           "26.3",
-          "26.4"
+          "26.4",
+          "26.4.1"
         ],
         "loaderKeys": [
           "FABRIC"
         ]
       },
       "neoForgeConfig": {
-        "referenceMinecraft": "26.4",
-        "neoForge": "26.4.0.0-beta",
+        "referenceMinecraft": "26.4.1-rc-2",
+        "neoForge": "26.4.0.33-beta",
         "minecraftRange": "[26.1,26.5)",
         "archiveVersionTag": "26.x",
         "neoForgeVersionOverrides": {
@@ -490,7 +491,8 @@
           "26.1.2",
           "26.2",
           "26.3",
-          "26.4"
+          "26.4",
+          "26.4.1"
         ],
         "loaderKeys": [
           "NEOFORGE"
@@ -502,7 +504,8 @@
         "26.1.2",
         "26.2",
         "26.3",
-        "26.4"
+        "26.4",
+        "26.4.1"
       ],
       "pluginConfig": {
         "referenceMinecraft": "26.4",
@@ -511,14 +514,16 @@
         "paperChannelOverrides": {
           "26.1.1": "experimental",
           "26.3": "experimental",
-          "26.4": "experimental"
+          "26.4": "experimental",
+          "26.4.1": "experimental"
         },
         "supportedVersions": [
           "26.1.1",
           "26.1.2",
           "26.2",
           "26.3",
-          "26.4"
+          "26.4",
+          "26.4.1"
         ],
         "loaderKeys": [
           "PAPER",
