@@ -4,7 +4,7 @@ This page documents the changes and fixes made in Chronos Backups, in reverse ch
 
 ## 1.2.1
 
-- Update 26.x to include 26.4.1 (Fabric/NeoForge compile against **26.4.1-rc-2** until stable)
+- Update 26.x to include Minecraft **26.4.1** (Fabric, NeoForge, and Paper plugin compile vs stable **26.4.1**)
 - Fix Forge 1.7.10-1.12 showing mod version as `@VERSION@` instead of the real version
 - Add before and after filesize to "Backup completed" message
 - Fix Forge 1.7.10-1.12 backups completing before the world was fully flushed, racing ahead of chunk writes

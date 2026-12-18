@@ -458,9 +458,9 @@
         "26.4"
       ],
       "fabricConfig": {
-        "referenceMinecraft": "26.4.1-rc-2",
+        "referenceMinecraft": "26.4.1",
         "fabricLoader": "0.20.1",
-        "fabricApi": "0.169.4+26.4.1",
+        "fabricApi": "0.169.5+26.4.1",
         "minecraftDep": ">=26.1 <26.5",
         "archiveVersionTag": "26.x",
         "supportedVersions": [
@@ -477,8 +477,8 @@
         ]
       },
       "neoForgeConfig": {
-        "referenceMinecraft": "26.4.1-rc-2",
-        "neoForge": "26.4.0.33-beta",
+        "referenceMinecraft": "26.4.1",
+        "neoForge": "26.4.1.0-beta",
         "minecraftRange": "[26.1,26.5)",
         "archiveVersionTag": "26.x",
         "neoForgeVersionOverrides": {
@@ -508,7 +508,7 @@
         "26.4.1"
       ],
       "pluginConfig": {
-        "referenceMinecraft": "26.4",
+        "referenceMinecraft": "26.4.1",
         "archiveVersionTag": "26.x",
         "apiVersion": "26.1",
         "paperChannelOverrides": {
