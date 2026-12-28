@@ -188,6 +188,10 @@ cargo +nightly run --release --features world-test --bin prune-world-test
 
 It copies the world, prunes the snapshot, prints the results, and discards it.
 
+### Updating the Modrinth page description
+
+The Modrinth project description is generated from the `BEGIN MOD PAGE DESCRIPTION` / `END MOD PAGE DESCRIPTION` sections of this README (see raw MD). Pushing to `main` updates that page only when a commit title or body includes `[update mod page]`. Matching is case-insensitive. Publishing a non-draft, non-prerelease, non-nightly GitHub Release still updates the page without that marker.
+
 ### Project structure
 
 The project is organized as a small, version-agnostic **core** (scheduler + backup runner) plus loader/version-specific **shells**, with gradle.properties as the central place to edit mod metadata shared across all variants/loaders.

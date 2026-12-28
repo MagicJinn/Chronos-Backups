@@ -1,0 +1,46 @@
+name: Update mod page description
+
+on:
+  workflow_call:
+  push:
+    branches: [main]
+
+jobs:
+  update-mod-page:
+    # Push runs only when a commit message includes "[update mod page]".
+    # Release publishes call this workflow and skip that check.
+    if: >-
+      github.event_name != 'push'
+      || (
+        github.event_name == 'push'
+        && (
+          contains(join(github.event.commits.*.message), '[update mod page]')
+          || contains(github.event.head_commit.message, '[update mod page]')
+        )
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tooling/publish/package-lock.json
+
+      - name: Install publish dependencies
+        working-directory: tooling/publish
+        run: npm ci
+
+      - name: Build publish script
+        working-directory: tooling/publish
+        run: npm run build
+
+      - name: Update Modrinth project page description
+        working-directory: tooling/publish
+        env:
+          CHRONOS_REPO_ROOT: ${{ github.workspace }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: npm run update-mod-page

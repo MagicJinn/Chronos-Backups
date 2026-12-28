@@ -48,9 +48,9 @@ jobs:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
         run: npm start
 
-      - name: Update Modrinth project page description
-        working-directory: tooling/publish
-        env:
-          CHRONOS_REPO_ROOT: ${{ github.workspace }}
-          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-        run: npm run update-mod-page
+  update-mod-page:
+    needs: publish
+    if: ${{ !github.event.release.draft && !github.event.release.prerelease && !startsWith(github.event.release.tag_name, 'nightly') }}
+    uses: ./.github/workflows/update-mod-page.yml
+    secrets: inherit
+
