@@ -38,9 +38,10 @@ jobs:
         working-directory: tooling/publish
         run: npm run build
 
-      - name: Update Modrinth project page description
+      - name: Update Modrinth and CurseForge project page descriptions
         working-directory: tooling/publish
         env:
           CHRONOS_REPO_ROOT: ${{ github.workspace }}
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
         run: npm run update-mod-page

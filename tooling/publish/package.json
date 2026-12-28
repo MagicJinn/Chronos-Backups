@@ -13,7 +13,11 @@
   "engines": {
     "node": ">=20"
   },
+  "dependencies": {
+    "showdown": "^2.1.0"
+  },
   "devDependencies": {
+    "@types/showdown": "^2.0.6",
     "@types/node": "^22.15.21",
     "typescript": "^5.8.3"
   }

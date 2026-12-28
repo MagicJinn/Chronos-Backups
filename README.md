@@ -191,9 +191,11 @@ cargo +nightly run --release --features world-test --bin prune-world-test
 
 It copies the world, prunes the snapshot, prints the results, and discards it.
 
-### Updating the Modrinth page description
+### Updating Modrinth and CurseForge page descriptions
 
-The Modrinth project description is generated from the marked user-facing sections of this README (see raw MD). Pushing to `main` updates that page only when a commit title or body includes `[update mod page]`. Matching is case-insensitive. Publishing a non-draft, non-prerelease, non-nightly GitHub Release still updates the page without that marker.
+The Modrinth and CurseForge project descriptions are generated from the marked user-facing sections of this README (see raw MD). CurseForge uses the Authors Console description API with the same `CURSEFORGE_TOKEN` as release uploads; Markdown is converted to HTML when the project supports it. Pushing to `main` updates both sites only when a commit title or body includes `[update mod page]`. Matching is case-insensitive. Publishing a non-draft, non-prerelease, non-nightly GitHub Release still updates them without that marker.
+
+From `tooling/publish` after `npm ci` and `npm run build`: dry-run locally with `CHRONOS_PUBLISH_DRY_RUN=1 CHRONOS_REPO_ROOT=../.. npm run update-mod-page`. Preview CurseForge sanitization (no writes) with `CHRONOS_PUBLISH_DRY_RUN=1 CHRONOS_PUBLISH_CURSEFORGE_PREVIEW=1 CURSEFORGE_TOKEN=… CHRONOS_REPO_ROOT=../.. npm run update-mod-page`. Skip one platform with `CHRONOS_PUBLISH_SKIP_MODRINTH=1` or `CHRONOS_PUBLISH_SKIP_CURSEFORGE=1`.
 
 ### Project structure
 
