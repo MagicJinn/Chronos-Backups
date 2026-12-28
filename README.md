@@ -193,7 +193,7 @@ It copies the world, prunes the snapshot, prints the results, and discards it.
 
 ### Updating the Modrinth page description
 
-The Modrinth project description is generated from the `BEGIN MOD PAGE DESCRIPTION` / `END MOD PAGE DESCRIPTION` sections of this README (see raw MD). Pushing to `main` updates that page only when a commit title or body includes `[update mod page]`. Matching is case-insensitive. Publishing a non-draft, non-prerelease, non-nightly GitHub Release still updates the page without that marker.
+The Modrinth project description is generated from the marked user-facing sections of this README (see raw MD). Pushing to `main` updates that page only when a commit title or body includes `[update mod page]`. Matching is case-insensitive. Publishing a non-draft, non-prerelease, non-nightly GitHub Release still updates the page without that marker.
 
 ### Project structure
 
